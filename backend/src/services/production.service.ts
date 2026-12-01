@@ -4923,8 +4923,9 @@ export class ProductionService {
             const oldUserEmail = oldAssignee?.email || '';
             const stageName = targetState.stage?.name || (targetState.customFormIdToFill ? 'Cierre de la Solicitud' : (sub.currentStage?.name || 'Etapa en curso'));
 
+            await stateRepo.update({ id: targetState.id }, { assignedUserId: parsedNewUserId });
             targetState.assignedUserId = parsedNewUserId;
-            await stateRepo.save(targetState);
+            targetState.assignedUser = newUser;
 
             const summaryText = `Reasignación de responsable en etapa "${stageName}" por ${adminName}: de ${oldUserName} a ${newUser.name}. Motivo: ${cleanReason}`;
 
@@ -5082,13 +5083,11 @@ export class ProductionService {
 
             const originalStageId = mainSub.currentStageId;
             const branchIdList = Array.from(branchIds);
-            const branchSubs = treeSubs.filter(s => branchIds.has(s.id));
 
-            for (const s of branchSubs) {
-                s.status = 'Cancelled';
-                s.currentStageId = null;
-                await subRepo.save(s);
-            }
+            await subRepo.update(
+                { id: In(branchIdList) },
+                { status: 'Cancelled', currentStageId: null }
+            );
 
             const pendingStates = await stateRepo.find({
                 where: { submissionId: In(branchIdList), status: 'Pending' }

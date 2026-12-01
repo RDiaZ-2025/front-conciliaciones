@@ -43,7 +43,8 @@ interface SelectableUser {
     ButtonModule,
     LucideIconComponent
   ],
-  templateUrl: './reassign-user-dialog.component.html'
+  templateUrl: './reassign-user-dialog.component.html',
+  styleUrl: './reassign-user-dialog.component.scss'
 })
 export class ReassignUserDialogComponent implements OnChanges {
   private teamService = inject(TeamService);

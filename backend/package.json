@@ -1,7 +1,7 @@
 {
   "name": "backend",
-  "version": "1.25.0",
-  "versionDate": "2026-11-28",
+  "version": "1.25.1",
+  "versionDate": "2026-11-30",
   "description": "VOC Backend API",
   "main": "dist/server.js",
   "type": "commonjs",

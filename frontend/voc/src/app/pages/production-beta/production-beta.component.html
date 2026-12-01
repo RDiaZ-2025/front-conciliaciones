@@ -798,7 +798,7 @@
                 </div>
 
                 <!-- 3. Selección de Equipos / Áreas Destinatarias -->
-                <div *ngIf="!shouldHideTargetTeamsSection()" class="flex flex-column gap-3 p-3 border-round-xl border-1 surface-border surface-card">
+                <div *ngIf="selectedInitialForm() && !shouldHideTargetTeamsSection()" class="flex flex-column gap-3 p-3 border-round-xl border-1 surface-border surface-card">
                     <div class="flex flex-column gap-1 border-bottom-1 pb-2 surface-border">
                         <span class="text-900 font-bold text-base flex align-items-center gap-2">
                             <lucide-icon name="users" class="text-primary" style="width: 1.1rem; height: 1.1rem;"></lucide-icon>
@@ -931,7 +931,7 @@
                 </div>
 
                 <!-- 4. Paso 3: Cierre de la Solicitud (Para el Creador) - Solo informativo -->
-                <div class="flex flex-column gap-2 p-3 border-round-xl border-1 surface-border surface-card">
+                <div *ngIf="selectedInitialForm()" class="flex flex-column gap-2 p-3 border-round-xl border-1 surface-border surface-card">
                     <div class="flex flex-column gap-1 border-bottom-1 pb-2 surface-border">
                         <span class="text-900 font-bold text-base flex align-items-center gap-2">
                             <lucide-icon name="check-circle" class="text-primary" style="width: 1.1rem; height: 1.1rem;"></lucide-icon>

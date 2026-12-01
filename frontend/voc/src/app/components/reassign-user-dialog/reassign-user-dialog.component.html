@@ -5,29 +5,32 @@
     [modal]="true"
     [draggable]="false"
     [resizable]="false"
+    [focusOnShow]="false"
     [style]="{ width: '540px', maxWidth: '95vw' }"
-    styleClass="p-fluid border-round-xl">
+    styleClass="reassign-user-dialog p-fluid border-round-xl">
 
-    <div class="flex flex-column gap-3 pt-2" *ngIf="item">
+    <div class="flex flex-column gap-3" *ngIf="item">
         <!-- Contexto actual -->
-        <div class="p-3 border-round-lg surface-50 border-1 surface-border flex flex-column gap-1 text-sm">
+        <div class="p-3 border-round-lg surface-50 border-1 surface-border flex flex-column gap-2 text-sm">
             <div class="flex align-items-center justify-content-between gap-2">
                 <span class="font-bold text-900">{{ item?.formName || 'Solicitud' }}</span>
-                <span class="font-mono text-xs font-bold px-2 py-0.5 border-round bg-primary-50 text-primary">
+                <span class="font-mono text-xs font-bold px-2 py-1 border-round bg-primary-50 text-primary">
                     #{{ displaySubmissionId }}
                 </span>
             </div>
-            <div class="text-xs text-600" *ngIf="targetType === 'assignee' && selectedPendingState() as st">
-                Etapa en curso: <strong class="text-900">{{ st.stageName }}</strong>
-            </div>
-            <div class="text-xs text-600">
-                {{ targetType === 'requester' ? 'Solicitante actual:' : 'Asignado actualmente a:' }}
-                <strong class="text-900">{{ currentUserLabel }}</strong>
+            <div class="flex flex-column gap-1">
+                <div class="text-xs text-600" *ngIf="targetType === 'assignee' && selectedPendingState() as st">
+                    Etapa en curso: <strong class="text-900">{{ st.stageName }}</strong>
+                </div>
+                <div class="text-xs text-600">
+                    {{ targetType === 'requester' ? 'Solicitante actual:' : 'Asignado actualmente a:' }}
+                    <strong class="text-900">{{ currentUserLabel }}</strong>
+                </div>
             </div>
         </div>
 
         <!-- Selector de tarea activa si existen múltiples asignaciones simultáneas -->
-        <div class="flex flex-column gap-1" *ngIf="targetType === 'assignee' && pendingStateOptions().length > 1">
+        <div class="flex flex-column gap-2" *ngIf="targetType === 'assignee' && pendingStateOptions().length > 1">
             <label class="font-semibold text-sm text-900">Asignación en curso a modificar <span class="text-red-500">*</span></label>
             <p-select
                 [options]="pendingStateOptions()"
@@ -50,7 +53,7 @@
         </div>
 
         <!-- Paso 1: Equipo -->
-        <div class="flex flex-column gap-1">
+        <div class="flex flex-column gap-2">
             <label class="font-semibold text-sm text-900">1. Equipo <span class="text-red-500">*</span></label>
             <p-select
                 [options]="teams()"
@@ -68,7 +71,7 @@
         </div>
 
         <!-- Paso 2: Subequipo (Opcional) -->
-        <div class="flex flex-column gap-1">
+        <div class="flex flex-column gap-2">
             <label class="font-semibold text-sm text-900">2. Subequipo <span class="text-xs font-normal text-500">(Opcional)</span></label>
             <p-select
                 [options]="availableSubteams()"
@@ -87,7 +90,7 @@
         </div>
 
         <!-- Paso 3: Usuario -->
-        <div class="flex flex-column gap-1">
+        <div class="flex flex-column gap-2">
             <label class="font-semibold text-sm text-900">
                 3. {{ targetType === 'requester' ? 'Nuevo Solicitante' : 'Nuevo Responsable de la Etapa' }}
                 <span class="text-red-500">*</span>
@@ -114,7 +117,7 @@
         </div>
 
         <!-- Paso 4: Motivo -->
-        <div class="flex flex-column gap-1">
+        <div class="flex flex-column gap-2">
             <label class="font-semibold text-sm text-900">Motivo del cambio <span class="text-red-500">*</span></label>
             <textarea
                 pTextarea
@@ -135,7 +138,7 @@
     </div>
 
     <ng-template pTemplate="footer">
-        <div class="flex justify-content-end gap-2 pt-2">
+        <div class="flex justify-content-end gap-2">
             <p-button [text]="true" severity="secondary" [disabled]="saving" (onClick)="onClose()">
                 <lucide-icon name="x" class="mr-2"></lucide-icon>
                 Cancelar
