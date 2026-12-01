@@ -1005,10 +1005,13 @@
             </div>
             <div class="col-12 sm:col-4 flex flex-column gap-1">
                 <span class="text-xs text-500 font-medium">Etapa Actual</span>
-                <span class="text-sm font-semibold text-700">
-                    <lucide-icon name="info" class="mr-1" style="width: 1.1rem; height: 1.1rem; display: inline-block; vertical-align: middle;"></lucide-icon>
-                    {{ req.stageName }}
-                </span>
+                <div class="flex align-items-center gap-2 flex-wrap">
+                    <span class="text-sm font-semibold text-700">
+                        <lucide-icon name="info" class="mr-1" style="width: 1.1rem; height: 1.1rem; display: inline-block; vertical-align: middle;"></lucide-icon>
+                        {{ req.stageName }}
+                    </span>
+                    <p-tag *ngIf="req.customStatus" [value]="req.customStatus" severity="secondary" class="text-xs font-semibold"></p-tag>
+                </div>
             </div>
         </div>
 
@@ -1235,6 +1238,28 @@
                                 <span>{{ hStage.stageName }}</span>
                                 <span class="text-500 font-normal" *ngIf="hStage.formName && hStage.formName !== hStage.stageName">({{ hStage.formName }})</span>
                             </span>
+                            <!-- Selector auto-guardado de estado personalizado de la etapa (Solo dueño de la etapa en curso) -->
+                            <p-select *ngIf="hStage.canEditCustomStatus"
+                                      [options]="hStage.availableStageStatuses"
+                                      [ngModel]="hStage.customStatus"
+                                      (ngModelChange)="onStageCustomStatusChange(req, hStage, $event)"
+                                      placeholder="Estado de etapa..."
+                                      [showClear]="true"
+                                      [loading]="savingStageStatusStateId() === hStage.stateId"
+                                      [disabled]="savingStageStatusStateId() === hStage.stateId"
+                                      appendTo="body"
+                                      size="small"
+                                      styleClass="text-xs"
+                                      [style]="{ 'min-width': '11rem' }">
+                            </p-select>
+                            <!-- Etiqueta de solo lectura del estado de la etapa para otros usuarios o etapas ya cerradas -->
+                            <p-tag *ngIf="!hStage.canEditCustomStatus && hStage.customStatus"
+                                   [value]="hStage.customStatus"
+                                   severity="secondary"
+                                   class="text-xs font-semibold"
+                                   pTooltip="Estado asignado por el responsable de la etapa"
+                                   tooltipPosition="top">
+                            </p-tag>
                             <p-tag *ngIf="hStage.submissionId" 
                                    [value]="'Solicitud #' + hStage.submissionId + (hStage.consecutive ? ' (' + hStage.consecutive + ')' : '')" 
                                    [severity]="hStage.submissionId === req.id ? 'info' : 'secondary'"

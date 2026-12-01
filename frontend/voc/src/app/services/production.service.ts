@@ -259,6 +259,10 @@ export class ProductionService extends BaseApiService {
     return this.http.put<any>(`${this.apiUrl}/approvals/${stateId}/priority`, { priority });
   }
 
+  setStageCustomStatus(stateId: number, customStatus: string | null): Observable<any> {
+    return this.http.put<any>(`${this.apiUrl}/approvals/${stateId}/custom-status`, { customStatus });
+  }
+
   addApprovalComment(stateId: number, comment: string, attachments?: { name: string; url: string }[]): Observable<any> {
     return this.http.post<any>(`${this.apiUrl}/approvals/${stateId}/comment`, { comment, attachments });
   }

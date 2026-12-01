@@ -169,7 +169,7 @@ const packageJson = (() => {
   }
 })();
 
-const APP_VERSION = packageJson?.version || '1.24.0';
+const APP_VERSION = packageJson?.version || '1.25.0';
 const APP_VERSION_DATE = packageJson?.versionDate || '2026-11-28';
 
 const getHealthPayload = () => {

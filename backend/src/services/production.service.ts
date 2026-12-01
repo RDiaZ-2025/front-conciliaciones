@@ -1421,6 +1421,67 @@ export class ProductionService {
         };
     }
 
+    async setStageCustomStatus(
+        stateId: number,
+        userId: number,
+        rawStatus: string | null | undefined
+    ): Promise<{ success: boolean; stateId: number; submissionId: number; customStatus: string | null }> {
+        if (!AppDataSource.isInitialized) throw new Error('Base de datos no disponible');
+
+        const stateRepo = AppDataSource.getRepository(DynamicSubmissionWorkflowState);
+        const state = await stateRepo.findOne({
+            where: { id: Number(stateId) },
+            relations: ['stage', 'submission']
+        });
+
+        if (!state) {
+            const err: any = new Error('Tarea pendiente no encontrada.');
+            err.statusCode = 404;
+            throw err;
+        }
+        if (state.status !== 'Pending') {
+            const err: any = new Error('Solo se puede actualizar el estado de una etapa en curso (pendiente).');
+            err.statusCode = 400;
+            throw err;
+        }
+        if (Number(state.assignedUserId) !== Number(userId)) {
+            const err: any = new Error('Solo el responsable asignado a esta etapa puede cambiar su estado.');
+            err.statusCode = 403;
+            throw err;
+        }
+
+        const extCfg = this.parseStageExtendedConfig(state.stage);
+        const configuredStatuses = extCfg.stageStatuses || [];
+
+        const trimmed = rawStatus === null || rawStatus === undefined ? '' : String(rawStatus).trim();
+        let canonicalStatus: string | null = null;
+
+        if (trimmed) {
+            if (configuredStatuses.length === 0) {
+                const err: any = new Error('Esta etapa no tiene estados configurados.');
+                err.statusCode = 400;
+                throw err;
+            }
+            const matched = configuredStatuses.find(st => st.toLowerCase() === trimmed.toLowerCase());
+            if (!matched) {
+                const err: any = new Error('El estado seleccionado no está configurado para esta etapa.');
+                err.statusCode = 400;
+                throw err;
+            }
+            canonicalStatus = matched;
+        }
+
+        state.customStatus = canonicalStatus;
+        await stateRepo.save(state);
+
+        return {
+            success: true,
+            stateId: state.id,
+            submissionId: state.submissionId,
+            customStatus: state.customStatus
+        };
+    }
+
     private buildHistoryStages(
         currentSub: DynamicFormSubmission,
         parentSubmissions: DynamicFormSubmission[],
@@ -1539,6 +1600,14 @@ export class ProductionService {
             );
             const stagePriority = canShowStagePriority ? priorityRecord!.priority : null;
 
+            const stageExtCfg = this.parseStageExtendedConfig(cState.stage);
+            const availableStageStatuses = stageExtCfg.stageStatuses || [];
+            const canEditCustomStatus =
+                cState.status === 'Pending' &&
+                viewerUserId !== undefined &&
+                Number(cState.assignedUserId) === Number(viewerUserId) &&
+                availableStageStatuses.length > 0;
+
             return {
                 stateId: cState.id,
                 stageId: cState.stageId || cState.stage?.id || null,
@@ -1548,10 +1617,14 @@ export class ProductionService {
                 submissionFormName: (cState as any).submission?.form?.name || null,
                 stageName: displayName,
                 formName: formName,
+                assignedUserId: cState.assignedUserId,
                 actionedByUserName: user?.name || (cState.status === 'Deleted' ? 'Administrador' : (cState.status === 'Cancelled' ? 'Solicitante' : 'Sin Asignar')),
                 actionedByUserEmail: user?.email || '',
                 actionedAt: cState.updatedAt,
                 status: stateStatus,
+                customStatus: cState.customStatus || null,
+                availableStageStatuses,
+                canEditCustomStatus,
                 priority: stagePriority,
                 notes: hasDuplicateNoteInComments ? null : cState.notes,
                 comments: stageComments,
@@ -1781,6 +1854,7 @@ export class ProductionService {
 
         const deletionState = allStatesToInclude.slice().reverse().find(s => s.status === 'Deleted');
         const cancellationState = allStatesToInclude.slice().reverse().find(s => s.status === 'Cancelled');
+        const activePendingState = allStatesToInclude.slice().reverse().find(s => s.status === 'Pending');
         const rootSub = parentSubmissions.length > 0 ? parentSubmissions[0] : sub;
         const rootRequesterId = rootSub.requesterUserId || sub.requesterUserId;
         const rootRequesterUser = (rootSub as any).requesterUser || sub.requesterUser;
@@ -1793,6 +1867,7 @@ export class ProductionService {
             status: sub.status,
             consecutive: sub.consecutive,
             stageName: sub.status === 'Deleted' ? 'Eliminada' : (sub.status === 'Cancelled' ? 'Cancelada' : (sub.currentStage ? sub.currentStage.name : 'Completado')),
+            customStatus: activePendingState?.customStatus || null,
             requesterUserId: sub.requesterUserId || rootRequesterId,
             requesterName: sub.requesterUser?.name || rootRequesterUser?.name || 'Usuario',
             requesterEmail: sub.requesterUser?.email || rootRequesterUser?.email || '',
@@ -2402,14 +2477,32 @@ export class ProductionService {
         });
     }
 
+    private normalizeStageStatuses(raw: any): string[] {
+        if (!Array.isArray(raw)) return [];
+        const seen = new Set<string>();
+        const result: string[] = [];
+        for (const item of raw) {
+            const label = (typeof item === 'string' ? item : String(item ?? '')).trim().slice(0, 150);
+            if (!label) continue;
+            const key = label.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                result.push(label);
+            }
+        }
+        return result;
+    }
+
     private parseStageExtendedConfig(stage: any): {
         nextStageAssigneeOptions: any[];
         commentAllowedFormats: string;
         commentMaxFileSizeMB: number | null;
+        stageStatuses: string[];
     } {
         let nextStageAssigneeOptions: any[] = [];
         let commentAllowedFormats = '';
         let commentMaxFileSizeMB: number | null = null;
+        let stageStatuses: string[] = [];
 
         if (stage?.nextStageAssigneeOptions) {
             try {
@@ -2428,6 +2521,9 @@ export class ProductionService {
                     if (parsed.commentMaxFileSizeMB !== undefined && parsed.commentMaxFileSizeMB !== null && Number(parsed.commentMaxFileSizeMB) > 0) {
                         commentMaxFileSizeMB = Number(parsed.commentMaxFileSizeMB);
                     }
+                    if (Array.isArray(parsed.stageStatuses)) {
+                        stageStatuses = this.normalizeStageStatuses(parsed.stageStatuses);
+                    }
                 }
             } catch (e) {}
         }
@@ -2438,11 +2534,15 @@ export class ProductionService {
         if (stage?.commentMaxFileSizeMB !== undefined && stage?.commentMaxFileSizeMB !== null && Number(stage.commentMaxFileSizeMB) > 0) {
             commentMaxFileSizeMB = Number(stage.commentMaxFileSizeMB);
         }
+        if (Array.isArray(stage?.stageStatuses)) {
+            stageStatuses = this.normalizeStageStatuses(stage.stageStatuses);
+        }
 
         return {
             nextStageAssigneeOptions,
             commentAllowedFormats,
-            commentMaxFileSizeMB
+            commentMaxFileSizeMB,
+            stageStatuses
         };
     }
 
@@ -2451,19 +2551,21 @@ export class ProductionService {
         const options = ext.nextStageAssigneeOptions || [];
         const commentAllowedFormats = ext.commentAllowedFormats || '';
         const commentMaxFileSizeMB = ext.commentMaxFileSizeMB;
+        const stageStatuses = ext.stageStatuses || [];
 
-        if (options.length === 0 && !commentAllowedFormats && commentMaxFileSizeMB === null) {
+        if (options.length === 0 && !commentAllowedFormats && commentMaxFileSizeMB === null && stageStatuses.length === 0) {
             return null;
         }
 
-        if (!commentAllowedFormats && commentMaxFileSizeMB === null) {
+        if (!commentAllowedFormats && commentMaxFileSizeMB === null && stageStatuses.length === 0) {
             return JSON.stringify(options);
         }
 
         return JSON.stringify({
             options,
             commentAllowedFormats,
-            commentMaxFileSizeMB
+            commentMaxFileSizeMB,
+            stageStatuses
         });
     }
 
@@ -2493,7 +2595,8 @@ export class ProductionService {
                 allowChooseNextStageAssignee: !!s.allowChooseNextStageAssignee,
                 nextStageAssigneeOptions: extCfg.nextStageAssigneeOptions,
                 commentAllowedFormats: extCfg.commentAllowedFormats,
-                commentMaxFileSizeMB: extCfg.commentMaxFileSizeMB
+                commentMaxFileSizeMB: extCfg.commentMaxFileSizeMB,
+                stageStatuses: extCfg.stageStatuses
             };
         });
     }
@@ -2565,7 +2668,7 @@ export class ProductionService {
                         stageEntity.assigneeUserIds = s.assigneeUserIds ? (typeof s.assigneeUserIds === 'string' ? s.assigneeUserIds : JSON.stringify(s.assigneeUserIds)) : null;
                     }
                     if (s.allowChooseNextStageAssignee !== undefined) stageEntity.allowChooseNextStageAssignee = !!s.allowChooseNextStageAssignee;
-                    if (s.nextStageAssigneeOptions !== undefined || (s as any).commentAllowedFormats !== undefined || (s as any).commentMaxFileSizeMB !== undefined) {
+                    if (s.nextStageAssigneeOptions !== undefined || (s as any).commentAllowedFormats !== undefined || (s as any).commentMaxFileSizeMB !== undefined || (s as any).stageStatuses !== undefined) {
                         stageEntity.nextStageAssigneeOptions = this.serializeStageExtendedConfig(s);
                     }
                 }
@@ -3221,6 +3324,8 @@ export class ProductionService {
                 allowChooseNextStageAssignee: state.stage ? !!state.stage.allowChooseNextStageAssignee : false,
                 commentAllowedFormats: this.parseStageExtendedConfig(state.stage).commentAllowedFormats || null,
                 commentMaxFileSizeMB: this.parseStageExtendedConfig(state.stage).commentMaxFileSizeMB || null,
+                customStatus: state.customStatus || null,
+                availableStageStatuses: this.parseStageExtendedConfig(state.stage).stageStatuses || [],
                 nextStageAssigneeOptions: (() => {
                     if (!state.stage?.allowChooseNextStageAssignee || !state.stage?.nextStageAssigneeOptions) return [];
                     try {

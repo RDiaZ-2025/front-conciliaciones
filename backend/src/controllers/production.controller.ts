@@ -311,6 +311,27 @@ export const setStagePriority = asyncHandler(async (req: Request, res: Response)
     }
 });
 
+export const setStageCustomStatus = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ message: 'Usuario no autenticado' });
+
+    const stateId = parseInt(req.params.stateId, 10);
+    if (isNaN(stateId)) {
+        return res.status(400).json({ message: 'ID de etapa inválido' });
+    }
+
+    try {
+        const result = await productionService.setStageCustomStatus(stateId, userId, req.body?.customStatus ?? null);
+        return res.json(result);
+    } catch (error: any) {
+        const status = error?.statusCode || 500;
+        return res.status(status).json({
+            success: false,
+            message: error?.message || 'Error al actualizar el estado de la etapa.'
+        });
+    }
+});
+
 export const actionApproval = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
     const { stateId } = req.params;
     const { action, notes, formValues, consecutive, chosenNextAssignee, attachments } = req.body;

@@ -420,6 +420,49 @@
                                     <input pInputText type="number" min="1" [(ngModel)]="stage.commentMaxFileSizeMB" placeholder="Ej: 10 (Vacío = Sin límite)" class="w-full" />
                                 </div>
 
+                                <!-- Estados Configurables de la Etapa -->
+                                <div class="col-12 flex flex-column gap-2 mt-2 p-3 surface-50 border-1 surface-border border-round">
+                                    <div class="flex flex-column gap-1">
+                                        <label class="font-semibold text-sm text-900 flex align-items-center gap-2">
+                                            <lucide-icon name="list-checks" class="text-primary" style="width: 1rem; height: 1rem;"></lucide-icon>
+                                            <span>Estados configurables de esta etapa (Opcional)</span>
+                                        </label>
+                                        <span class="text-xs text-600">
+                                            Define los estados que el responsable asignado podrá elegir desde un desplegable junto al título de la etapa (se guarda automáticamente al seleccionar).
+                                        </span>
+                                    </div>
+                                    <div class="flex align-items-center gap-2 mt-1">
+                                        <input pInputText
+                                               [(ngModel)]="stage.newStageStatusInput"
+                                               (keydown.enter)="$event.preventDefault(); addStageStatus(stage)"
+                                               placeholder="Ej: En revisión, Esperando cliente, En ajustes..."
+                                               maxlength="150"
+                                               class="flex-1" />
+                                        <p-button label="Agregar"
+                                                  icon="pi pi-plus"
+                                                  size="small"
+                                                  [outlined]="true"
+                                                  (onClick)="addStageStatus(stage)"
+                                                  [disabled]="!(stage.newStageStatusInput || '').trim()"></p-button>
+                                    </div>
+                                    <div *ngIf="stage.stageStatuses && stage.stageStatuses.length > 0" class="flex flex-wrap gap-2 mt-1">
+                                        <span *ngFor="let st of stage.stageStatuses; let stIdx = index"
+                                              class="inline-flex align-items-center gap-2 px-2 py-1 border-round-2xl bg-primary-50 text-primary border-1 border-primary-200 text-xs font-semibold">
+                                            <span>{{ st }}</span>
+                                            <button type="button"
+                                                    class="border-none bg-transparent text-primary cursor-pointer p-0 inline-flex align-items-center"
+                                                    aria-label="Eliminar estado"
+                                                    pTooltip="Quitar estado"
+                                                    (click)="removeStageStatus(stage, stIdx)">
+                                                <lucide-icon name="x" style="width: 0.85rem; height: 0.85rem;"></lucide-icon>
+                                            </button>
+                                        </span>
+                                    </div>
+                                    <span *ngIf="!stage.stageStatuses || stage.stageStatuses.length === 0" class="text-xs text-500 italic">
+                                        Sin estados configurados: no se mostrará selector de estado en esta etapa.
+                                    </span>
+                                </div>
+
                                 <div class="col-12 flex flex-wrap align-items-center gap-4 mt-3 pt-3 border-top-1 surface-border">
                                     <div class="flex align-items-center gap-2">
                                         <p-checkbox [(ngModel)]="stage.requireCommentOnApprove" [binary]="true" [id]="'req-comm-' + i"></p-checkbox>

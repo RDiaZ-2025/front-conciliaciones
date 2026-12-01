@@ -21,6 +21,9 @@ export class DynamicSubmissionWorkflowState {
   @Column({ name: 'Status', type: 'nvarchar', length: 50, default: 'Pending' })
   status!: string;
 
+  @Column({ name: 'CustomStatus', type: 'nvarchar', length: 150, nullable: true })
+  customStatus!: string | null;
+
   @Column({ name: 'ActionedByUserId', type: 'int', nullable: true })
   actionedByUserId!: number | null;
 

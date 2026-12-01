@@ -84,6 +84,8 @@ interface WorkflowStageItem {
   nextStageAssigneeOptions?: NextStageAssigneeOptionConfig[];
   commentAllowedFormats?: string;
   commentMaxFileSizeMB?: number | null;
+  stageStatuses?: string[];
+  newStageStatusInput?: string;
 }
 
 @Component({
@@ -1496,7 +1498,9 @@ export class RequestsBetaAdminComponent implements OnInit {
             allowChooseNextStageAssignee: !!s.allowChooseNextStageAssignee,
             nextStageAssigneeOptions,
             commentAllowedFormats: s.commentAllowedFormats || '',
-            commentMaxFileSizeMB: s.commentMaxFileSizeMB ?? null
+            commentMaxFileSizeMB: s.commentMaxFileSizeMB ?? null,
+            stageStatuses: Array.isArray(s.stageStatuses) ? [...s.stageStatuses] : [],
+            newStageStatusInput: ''
           };
         });
         this.refreshDynamicAssignees(loadedStages);
@@ -1665,11 +1669,37 @@ export class RequestsBetaAdminComponent implements OnInit {
       allowChooseNextStageAssignee: false,
       nextStageAssigneeOptions: [],
       commentAllowedFormats: '',
-      commentMaxFileSizeMB: null
+      commentMaxFileSizeMB: null,
+      stageStatuses: [],
+      newStageStatusInput: ''
     };
     const updated = [...current, newStage];
     this.refreshDynamicAssignees(updated);
     this.workflowStages.set(updated);
+  }
+
+  addStageStatus(stage: WorkflowStageItem) {
+    const label = (stage.newStageStatusInput || '').trim();
+    if (!label) return;
+    if (!stage.stageStatuses) {
+      stage.stageStatuses = [];
+    }
+    const exists = stage.stageStatuses.some(st => st.toLowerCase() === label.toLowerCase());
+    if (exists) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'Estado duplicado',
+        detail: `El estado "${label}" ya existe en esta etapa.`
+      });
+      return;
+    }
+    stage.stageStatuses = [...stage.stageStatuses, label];
+    stage.newStageStatusInput = '';
+  }
+
+  removeStageStatus(stage: WorkflowStageItem, index: number) {
+    if (!stage.stageStatuses) return;
+    stage.stageStatuses = stage.stageStatuses.filter((_, idx) => idx !== index);
   }
 
   addMultiFormOption(stage: WorkflowStageItem) {
@@ -1879,7 +1909,8 @@ export class RequestsBetaAdminComponent implements OnInit {
         allowChooseNextStageAssignee: !isLastStage && !!s.allowChooseNextStageAssignee,
         nextStageAssigneeOptions: !isLastStage && s.allowChooseNextStageAssignee && s.nextStageAssigneeOptions ? JSON.stringify(s.nextStageAssigneeOptions) : null,
         commentAllowedFormats: s.commentAllowedFormats ? s.commentAllowedFormats.trim() : null,
-        commentMaxFileSizeMB: s.commentMaxFileSizeMB ? Number(s.commentMaxFileSizeMB) : null
+        commentMaxFileSizeMB: s.commentMaxFileSizeMB ? Number(s.commentMaxFileSizeMB) : null,
+        stageStatuses: Array.isArray(s.stageStatuses) ? s.stageStatuses : []
       };
     });
 

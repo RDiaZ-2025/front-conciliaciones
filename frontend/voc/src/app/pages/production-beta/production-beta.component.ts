@@ -212,6 +212,7 @@ export class ProductionBetaComponent implements OnInit, OnDestroy {
 
   priorityPopoverTask = signal<any>(null);
   savingPriorityStateId = signal<number | null>(null);
+  savingStageStatusStateId = signal<number | null>(null);
 
   // --- Paginación Real del Servidor ---
   approvalsPage = signal<number>(1);
@@ -1860,6 +1861,60 @@ export class ProductionBetaComponent implements OnInit, OnDestroy {
     if (p === 'media') return 'priority-card-media';
     if (p === 'baja') return 'priority-card-baja';
     return '';
+  }
+
+  onStageCustomStatusChange(req: any, hStage: any, newStatus: string | null) {
+    if (!hStage?.canEditCustomStatus || !hStage?.stateId) return;
+    const normalized = newStatus && String(newStatus).trim() ? String(newStatus).trim() : null;
+    if ((hStage.customStatus || null) === normalized) return;
+
+    const previousStatus = hStage.customStatus || null;
+    hStage.customStatus = normalized;
+    if (req && (Number(req.stateId) === Number(hStage.stateId) || hStage.status === 'Pending')) {
+      req.customStatus = normalized;
+    }
+
+    this.savingStageStatusStateId.set(hStage.stateId);
+    this.productionService.setStageCustomStatus(hStage.stateId, normalized).subscribe({
+      next: (res) => {
+        const saved = res?.customStatus ?? normalized;
+        hStage.customStatus = saved;
+        if (req && (Number(req.stateId) === Number(hStage.stateId) || hStage.status === 'Pending')) {
+          req.customStatus = saved;
+        }
+        // Sincronizar también en la lista de tareas pendientes cargadas
+        this.pendingTasks.update(tasks =>
+          tasks.map(t => {
+            if (Number(t.stateId) === Number(hStage.stateId)) {
+              const updatedHistory = Array.isArray(t.historyStages)
+                ? t.historyStages.map((hs: any) => Number(hs.stateId) === Number(hStage.stateId) ? { ...hs, customStatus: saved } : hs)
+                : t.historyStages;
+              return { ...t, customStatus: saved, historyStages: updatedHistory };
+            }
+            return t;
+          })
+        );
+        this.savingStageStatusStateId.set(null);
+        this.messageService.add({
+          severity: 'success',
+          summary: 'Estado actualizado',
+          detail: saved ? `Estado de etapa guardado: "${saved}".` : 'Se limpió el estado de la etapa.',
+          life: 2500
+        });
+      },
+      error: (err) => {
+        hStage.customStatus = previousStatus;
+        if (req && (Number(req.stateId) === Number(hStage.stateId) || hStage.status === 'Pending')) {
+          req.customStatus = previousStatus;
+        }
+        this.savingStageStatusStateId.set(null);
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error',
+          detail: err?.error?.message || 'No se pudo guardar el estado de la etapa.'
+        });
+      }
+    });
   }
 
   getPriorityBadgeClass(priority: string | null | undefined): string {
