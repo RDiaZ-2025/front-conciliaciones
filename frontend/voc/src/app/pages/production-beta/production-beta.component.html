@@ -242,6 +242,8 @@
                         [formatCardValueFn]="formatCardValue.bind(this)"
                         (priorityTagClick)="openPriorityPopover($event, task, priorityPopover)"
                         (deleteClick)="confirmDeleteSubmission(task)"
+                        (editRequesterClick)="openReassignDialog(task, 'requester', $event)"
+                        (editAssigneeClick)="openReassignDialog(task, 'assignee', $event)"
                         (actionClick)="openActionDialog(task)">
                     </app-request-card>
                 </div>
@@ -306,6 +308,8 @@
                             [formatCardValueFn]="formatCardValue.bind(this)"
                             (deleteClick)="confirmDeleteSubmission(sub)"
                             (returnClick)="openReturnStageDialog(sub)"
+                            (editRequesterClick)="openReassignDialog(sub, 'requester', $event)"
+                            (editAssigneeClick)="openReassignDialog(sub, 'assignee', $event)"
                             (detailsClick)="viewSubmissionDetails(sub.id)">
                         </app-request-card>
                     </div>
@@ -1244,22 +1248,48 @@
 
                     <!-- Stage Comments and Observations (directly below the stage title) -->
                     <div class="flex flex-column gap-2 mt-1" *ngIf="(hStage.comments && hStage.comments.length > 0) || hStage.notes">
-                        <div *ngFor="let c of hStage.comments" class="border-round border-1 surface-border p-2 surface-50 text-xs flex flex-column gap-1">
-                            <span *ngIf="c.comment" class="text-700 font-semibold italic" style="white-space: pre-line;">"{{ c.comment }}"</span>
-                            <div *ngIf="c.attachments && c.attachments.length > 0" class="flex flex-wrap gap-2 mt-1">
-                                <div *ngFor="let att of c.attachments" class="flex align-items-center gap-2 surface-card px-2 py-1 border-round border-1 surface-border">
-                                    <lucide-icon name="file-text" class="text-primary" style="width: 0.9rem; height: 0.9rem; flex-shrink: 0;"></lucide-icon>
-                                    <a href="javascript:void(0)" (click)="previewOrDownloadStageFormFile(att, $event)" class="text-primary font-medium hover:underline cursor-pointer" [title]="att.name">{{ att.name }}</a>
-                                    <button pButton type="button" class="p-button-rounded p-button-text p-button-sm p-1 text-primary ml-1" (click)="previewOrDownloadStageFormFile(att, $event)" [pTooltip]="isPreviewableFile(att) ? 'Previsualizar adjunto' : 'Descargar adjunto'">
-                                        <lucide-icon [name]="isPreviewableFile(att) ? 'eye' : 'download'" style="width: 0.85rem; height: 0.85rem;"></lucide-icon>
-                                    </button>
+                        <ng-container *ngFor="let c of hStage.comments">
+                            <div *ngIf="c.reassignment; else regularStageComment"
+                                 class="border-round border-1 border-blue-200 p-2 bg-blue-50 text-xs flex flex-column gap-1">
+                                <div class="flex align-items-center gap-2 flex-wrap">
+                                    <span class="inline-flex align-items-center gap-1 px-2 py-0.5 border-round bg-blue-100 text-blue-800 font-bold">
+                                        <lucide-icon name="arrow-left-right" style="width: 0.78rem; height: 0.78rem;"></lucide-icon>
+                                        <span>{{ c.reassignment.targetType === 'requester' ? 'Reasignación de Solicitante' : 'Reasignación de Etapa' }}</span>
+                                    </span>
+                                    <span class="text-900 font-semibold">
+                                        {{ c.reassignment.fromUserName }}
+                                        <span class="text-blue-700 mx-1">→</span>
+                                        {{ c.reassignment.toUserName }}
+                                    </span>
                                 </div>
+                                <div class="text-700">
+                                    <span class="font-medium text-600">Motivo:</span>
+                                    <span class="font-semibold italic ml-1" style="white-space: pre-line;">"{{ c.reassignment.reason }}"</span>
+                                </div>
+                                <span class="text-600">
+                                    Realizada por: <strong>{{ c.userName }}</strong> <span *ngIf="c.userEmail">({{ c.userEmail }})</span>
+                                    · {{ c.createdAt | date:'dd/MM/yyyy HH:mm' }}
+                                </span>
                             </div>
-                            <span class="text-500">
-                                <strong>{{ c.userName }}</strong> <span *ngIf="c.userEmail">({{ c.userEmail }})</span>
-                                · {{ c.createdAt | date:'dd/MM/yyyy HH:mm' }}
-                            </span>
-                        </div>
+                            <ng-template #regularStageComment>
+                                <div class="border-round border-1 surface-border p-2 surface-50 text-xs flex flex-column gap-1">
+                                    <span *ngIf="c.comment" class="text-700 font-semibold italic" style="white-space: pre-line;">"{{ c.comment }}"</span>
+                                    <div *ngIf="c.attachments && c.attachments.length > 0" class="flex flex-wrap gap-2 mt-1">
+                                        <div *ngFor="let att of c.attachments" class="flex align-items-center gap-2 surface-card px-2 py-1 border-round border-1 surface-border">
+                                            <lucide-icon name="file-text" class="text-primary" style="width: 0.9rem; height: 0.9rem; flex-shrink: 0;"></lucide-icon>
+                                            <a href="javascript:void(0)" (click)="previewOrDownloadStageFormFile(att, $event)" class="text-primary font-medium hover:underline cursor-pointer" [title]="att.name">{{ att.name }}</a>
+                                            <button pButton type="button" class="p-button-rounded p-button-text p-button-sm p-1 text-primary ml-1" (click)="previewOrDownloadStageFormFile(att, $event)" [pTooltip]="isPreviewableFile(att) ? 'Previsualizar adjunto' : 'Descargar adjunto'">
+                                                <lucide-icon [name]="isPreviewableFile(att) ? 'eye' : 'download'" style="width: 0.85rem; height: 0.85rem;"></lucide-icon>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <span class="text-500">
+                                        <strong>{{ c.userName }}</strong> <span *ngIf="c.userEmail">({{ c.userEmail }})</span>
+                                        · {{ c.createdAt | date:'dd/MM/yyyy HH:mm' }}
+                                    </span>
+                                </div>
+                            </ng-template>
+                        </ng-container>
                         <div class="text-xs" *ngIf="hStage.notes">
                             <span class="text-500 font-medium mr-1">{{ hStage.status === 'Deleted' ? 'Motivo de la eliminación:' : (hStage.status === 'Returned' ? 'Motivo de devolución a etapa previa (Creador):' : 'Observaciones de la etapa:') }}</span>
                             <span class="text-700 font-semibold italic" style="white-space: pre-line;">"{{ hStage.notes }}"</span>
@@ -2804,4 +2834,14 @@
             </div>
         </ng-template>
     </p-dialog>
+
+    <app-reassign-user-dialog
+        *ngIf="canAdminForms()"
+        [visible]="showReassignDialog()"
+        (visibleChange)="showReassignDialog.set($event)"
+        [targetType]="reassignTargetType()"
+        [item]="reassignItem()"
+        [saving]="isReassigning()"
+        (confirm)="executeReassign($event)">
+    </app-reassign-user-dialog>
 </div>

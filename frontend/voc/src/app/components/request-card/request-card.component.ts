@@ -39,6 +39,8 @@ export class RequestCardComponent {
   @Output() actionClick = new EventEmitter<void>();
   @Output() returnClick = new EventEmitter<void>();
   @Output() detailsClick = new EventEmitter<void>();
+  @Output() editRequesterClick = new EventEmitter<Event>();
+  @Output() editAssigneeClick = new EventEmitter<Event>();
 
   get displayId(): number | string {
     return this.item?.submissionId || this.item?.id;
@@ -116,6 +118,18 @@ export class RequestCardComponent {
     if (!this.canAdmin) return false;
     if (this.mode === 'history' && this.item?.status === 'Deleted') return false;
     return true;
+  }
+
+  get canEditRequester(): boolean {
+    return this.canAdmin && this.item?.status !== 'Deleted';
+  }
+
+  get canEditAssignee(): boolean {
+    if (!this.canAdmin || this.item?.status === 'Deleted') return false;
+    if (this.mode === 'pending') {
+      return !!this.item?.stateId;
+    }
+    return this.item?.status !== 'Completed' && Array.isArray(this.item?.activePendingStates) && this.item.activePendingStates.length > 0;
   }
 
   formatCardValue(cf: any): string {

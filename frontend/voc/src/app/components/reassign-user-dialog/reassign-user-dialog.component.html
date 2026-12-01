@@ -1,0 +1,149 @@
+<p-dialog
+    [header]="dialogTitle"
+    [visible]="visible"
+    (visibleChange)="onClose()"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [style]="{ width: '540px', maxWidth: '95vw' }"
+    styleClass="p-fluid border-round-xl">
+
+    <div class="flex flex-column gap-3 pt-2" *ngIf="item">
+        <!-- Contexto actual -->
+        <div class="p-3 border-round-lg surface-50 border-1 surface-border flex flex-column gap-1 text-sm">
+            <div class="flex align-items-center justify-content-between gap-2">
+                <span class="font-bold text-900">{{ item?.formName || 'Solicitud' }}</span>
+                <span class="font-mono text-xs font-bold px-2 py-0.5 border-round bg-primary-50 text-primary">
+                    #{{ displaySubmissionId }}
+                </span>
+            </div>
+            <div class="text-xs text-600" *ngIf="targetType === 'assignee' && selectedPendingState() as st">
+                Etapa en curso: <strong class="text-900">{{ st.stageName }}</strong>
+            </div>
+            <div class="text-xs text-600">
+                {{ targetType === 'requester' ? 'Solicitante actual:' : 'Asignado actualmente a:' }}
+                <strong class="text-900">{{ currentUserLabel }}</strong>
+            </div>
+        </div>
+
+        <!-- Selector de tarea activa si existen múltiples asignaciones simultáneas -->
+        <div class="flex flex-column gap-1" *ngIf="targetType === 'assignee' && pendingStateOptions().length > 1">
+            <label class="font-semibold text-sm text-900">Asignación en curso a modificar <span class="text-red-500">*</span></label>
+            <p-select
+                [options]="pendingStateOptions()"
+                [ngModel]="selectedStateId()"
+                (ngModelChange)="selectedStateId.set($event)"
+                optionValue="stateId"
+                optionLabel="assignedUserName"
+                appendTo="body"
+                styleClass="w-full">
+                <ng-template let-opt pTemplate="selectedItem">
+                    <span *ngIf="opt">{{ opt.stageName }} — <strong>{{ opt.assignedUserName }}</strong></span>
+                </ng-template>
+                <ng-template let-opt pTemplate="item">
+                    <div class="flex flex-column">
+                        <span class="font-semibold text-sm">{{ opt.stageName }}</span>
+                        <span class="text-xs text-500">{{ opt.assignedUserName }} <span *ngIf="opt.assignedUserEmail">({{ opt.assignedUserEmail }})</span></span>
+                    </div>
+                </ng-template>
+            </p-select>
+        </div>
+
+        <!-- Paso 1: Equipo -->
+        <div class="flex flex-column gap-1">
+            <label class="font-semibold text-sm text-900">1. Equipo <span class="text-red-500">*</span></label>
+            <p-select
+                [options]="teams()"
+                [ngModel]="selectedTeamId()"
+                (ngModelChange)="onTeamChange($event)"
+                optionLabel="name"
+                optionValue="id"
+                [loading]="loadingTeams()"
+                [filter]="true"
+                filterBy="name"
+                placeholder="Seleccionar equipo..."
+                appendTo="body"
+                styleClass="w-full">
+            </p-select>
+        </div>
+
+        <!-- Paso 2: Subequipo (Opcional) -->
+        <div class="flex flex-column gap-1">
+            <label class="font-semibold text-sm text-900">2. Subequipo <span class="text-xs font-normal text-500">(Opcional)</span></label>
+            <p-select
+                [options]="availableSubteams()"
+                [ngModel]="selectedSubteamId()"
+                (ngModelChange)="onSubteamChange($event)"
+                optionLabel="name"
+                optionValue="id"
+                [disabled]="!selectedTeamId() || availableSubteams().length === 0"
+                [showClear]="true"
+                [filter]="true"
+                filterBy="name"
+                [placeholder]="!selectedTeamId() ? 'Primero selecciona un equipo...' : (availableSubteams().length === 0 ? 'Este equipo no tiene subequipos' : 'Todos los miembros del equipo (o selecciona un subequipo)')"
+                appendTo="body"
+                styleClass="w-full">
+            </p-select>
+        </div>
+
+        <!-- Paso 3: Usuario -->
+        <div class="flex flex-column gap-1">
+            <label class="font-semibold text-sm text-900">
+                3. {{ targetType === 'requester' ? 'Nuevo Solicitante' : 'Nuevo Responsable de la Etapa' }}
+                <span class="text-red-500">*</span>
+            </label>
+            <p-select
+                [options]="availableUsers()"
+                [ngModel]="selectedUserId()"
+                (ngModelChange)="onUserChange($event)"
+                optionLabel="label"
+                optionValue="id"
+                [disabled]="!selectedTeamId() || availableUsers().length === 0"
+                [filter]="true"
+                filterBy="name,email"
+                [placeholder]="!selectedTeamId() ? 'Primero selecciona un equipo...' : (availableUsers().length === 0 ? 'No hay usuarios activos en esta selección' : 'Seleccionar usuario...')"
+                appendTo="body"
+                styleClass="w-full">
+                <ng-template let-u pTemplate="item">
+                    <div class="flex flex-column">
+                        <span class="font-semibold text-sm text-900">{{ u.name }}</span>
+                        <span class="text-xs text-500" *ngIf="u.email">{{ u.email }}</span>
+                    </div>
+                </ng-template>
+            </p-select>
+        </div>
+
+        <!-- Paso 4: Motivo -->
+        <div class="flex flex-column gap-1">
+            <label class="font-semibold text-sm text-900">Motivo del cambio <span class="text-red-500">*</span></label>
+            <textarea
+                pTextarea
+                [ngModel]="reason()"
+                (ngModelChange)="reason.set($event); validationError.set('')"
+                rows="3"
+                placeholder="Indica el motivo por el cual realizas esta reasignación (quedará registrado en el historial)..."
+                class="w-full text-sm"
+                style="resize: vertical;">
+            </textarea>
+        </div>
+
+        <!-- Error de validación -->
+        <div *ngIf="validationError()" class="p-2 border-round bg-red-50 border-1 border-red-200 text-red-700 text-xs font-medium flex align-items-center gap-2">
+            <lucide-icon name="alert-circle" style="width: 1rem; height: 1rem; flex-shrink: 0;"></lucide-icon>
+            <span>{{ validationError() }}</span>
+        </div>
+    </div>
+
+    <ng-template pTemplate="footer">
+        <div class="flex justify-content-end gap-2 pt-2">
+            <p-button [text]="true" severity="secondary" [disabled]="saving" (onClick)="onClose()">
+                <lucide-icon name="x" class="mr-2"></lucide-icon>
+                Cancelar
+            </p-button>
+            <p-button severity="primary" [loading]="saving" (onClick)="onSubmit()">
+                <lucide-icon name="check" class="mr-2"></lucide-icon>
+                Guardar Reasignación
+            </p-button>
+        </div>
+    </ng-template>
+</p-dialog>

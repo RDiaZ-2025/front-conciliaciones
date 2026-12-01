@@ -275,4 +275,11 @@ export class ProductionService extends BaseApiService {
       attachments
     });
   }
+
+  reassignSubmissionUser(
+    submissionId: number,
+    payload: { targetType: 'requester' | 'assignee'; newUserId: number; reason: string; stateId?: number }
+  ): Observable<any> {
+    return this.http.put<any>(`${this.apiUrl}/submissions/${submissionId}/reassign`, payload);
+  }
 }

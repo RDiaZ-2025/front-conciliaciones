@@ -1043,6 +1043,18 @@ export class ProductionService {
                 .sort((a, b) => a.displayOrder - b.displayOrder)
                 .map(cf => ({ label: cf.label, value: cf.value, fieldType: cf.fieldType, metadata: cf.metadata }));
 
+            const activePendingStates = sub.status === 'Deleted'
+                ? []
+                : activeStatesForThisSub.map(st => ({
+                    stateId: st.id,
+                    submissionId: st.submissionId,
+                    stageId: st.stageId || st.stage?.id || null,
+                    stageName: st.stage?.name || (st.customFormIdToFill ? 'Cierre de la Solicitud' : (sub.currentStage?.name || 'Etapa en curso')),
+                    assignedUserId: st.assignedUserId,
+                    assignedUserName: st.assignedUser?.name || 'Sin Asignar',
+                    assignedUserEmail: st.assignedUser?.email || ''
+                }));
+
             return {
                 id: sub.id,
                 formName: sub.form ? sub.form.name : 'Solicitud',
@@ -1054,6 +1066,7 @@ export class ProductionService {
                 requesterEmail: effectiveRequesterUser ? effectiveRequesterUser.email : '',
                 assigneeName,
                 assigneeEmail,
+                activePendingStates,
                 consecutive: sub.consecutive,
                 icon: sub.form ? sub.form.icon : undefined,
                 cardFields,
@@ -3739,21 +3752,49 @@ export class ProductionService {
         });
     }
 
-    private parseCommentWithAttachments(raw: string | null | undefined): { text: string; attachments: { name: string; url: string }[] } {
-        if (!raw) return { text: '', attachments: [] };
+    private parseCommentWithAttachments(raw: string | null | undefined): {
+        text: string;
+        attachments: { name: string; url: string }[];
+        reassignment: {
+            targetType: 'requester' | 'assignee';
+            fromUserId: number | null;
+            fromUserName: string;
+            fromUserEmail: string;
+            toUserId: number | null;
+            toUserName: string;
+            toUserEmail: string;
+            stageName: string | null;
+            reason: string;
+        } | null;
+    } {
+        if (!raw) return { text: '', attachments: [], reassignment: null };
         const trimmed = raw.trim();
         if (trimmed.startsWith('{') && trimmed.includes('"__vocCommentV1"')) {
             try {
                 const parsed = JSON.parse(trimmed);
                 if (parsed && parsed.__vocCommentV1) {
+                    const reassignment = parsed.type === 'reassignment'
+                        ? {
+                            targetType: (parsed.reassignmentType === 'requester' ? 'requester' : 'assignee') as 'requester' | 'assignee',
+                            fromUserId: parsed.fromUserId ?? null,
+                            fromUserName: parsed.fromUserName || 'Sin asignar',
+                            fromUserEmail: parsed.fromUserEmail || '',
+                            toUserId: parsed.toUserId ?? null,
+                            toUserName: parsed.toUserName || '',
+                            toUserEmail: parsed.toUserEmail || '',
+                            stageName: parsed.stageName || null,
+                            reason: parsed.reason || ''
+                        }
+                        : null;
                     return {
                         text: typeof parsed.text === 'string' ? parsed.text : '',
-                        attachments: Array.isArray(parsed.attachments) ? parsed.attachments : []
+                        attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
+                        reassignment
                     };
                 }
             } catch (e) {}
         }
-        return { text: raw, attachments: [] };
+        return { text: raw, attachments: [], reassignment: null };
     }
 
     private async getSubmissionComments(treeIds: number[]) {
@@ -3774,6 +3815,7 @@ export class ProductionService {
                 userEmail: c.user?.email || '',
                 comment: parsed.text,
                 attachments: parsed.attachments,
+                reassignment: parsed.reassignment,
                 createdAt: c.createdAt
             };
         });
@@ -4564,6 +4606,262 @@ export class ProductionService {
             );
 
             return targetSub;
+        });
+    }
+
+    async reassignSubmissionUser(
+        submissionId: number,
+        adminUserId: number,
+        targetType: 'requester' | 'assignee',
+        newUserId: number,
+        reason: string,
+        stateId?: number
+    ) {
+        if (!AppDataSource.isInitialized) throw new Error('Base de datos no disponible');
+
+        const cleanReason = (reason || '').trim();
+        if (!cleanReason) {
+            throw new Error('Debes indicar el motivo de la reasignación.');
+        }
+
+        if (targetType !== 'requester' && targetType !== 'assignee') {
+            throw new Error('Tipo de reasignación inválido.');
+        }
+
+        const parsedNewUserId = Number(newUserId);
+        if (!Number.isInteger(parsedNewUserId) || parsedNewUserId <= 0) {
+            throw new Error('Debes seleccionar un usuario válido.');
+        }
+
+        return await AppDataSource.transaction(async (manager) => {
+            const subRepo = manager.getRepository(DynamicFormSubmission);
+            const stateRepo = manager.getRepository(DynamicSubmissionWorkflowState);
+            const userRepo = manager.getRepository(User);
+            const commentRepo = manager.getRepository(DynamicSubmissionComment);
+
+            const [sub, adminUser, newUser] = await Promise.all([
+                subRepo.findOne({
+                    where: { id: submissionId },
+                    relations: ['form', 'currentStage', 'requesterUser']
+                }),
+                userRepo.findOne({ where: { id: adminUserId } }),
+                userRepo.findOne({ where: { id: parsedNewUserId } })
+            ]);
+
+            if (!sub) {
+                throw new Error('Solicitud no encontrada.');
+            }
+            if (sub.status === 'Deleted') {
+                throw new Error('No se puede reasignar una solicitud eliminada.');
+            }
+            if (!newUser) {
+                throw new Error('El usuario seleccionado no existe.');
+            }
+            if (newUser.status === 0) {
+                throw new Error('El usuario seleccionado se encuentra deshabilitado.');
+            }
+
+            const treeIds = await this.getSubmissionTreeIds(sub.id);
+            const allStates = await stateRepo.find({
+                where: { submissionId: In(treeIds) },
+                relations: ['stage', 'assignedUser', 'submission'],
+                order: { id: 'ASC' }
+            });
+
+            const adminName = adminUser?.name || 'Administrador';
+            const formLabel = sub.form?.name || 'Solicitud';
+
+            if (targetType === 'requester') {
+                const parentSubmissions = await this.getAncestorSubmissions(sub.id);
+                const rootParent = parentSubmissions.length > 0 ? parentSubmissions[0] : null;
+                const oldRequesterId = sub.requesterUserId || rootParent?.requesterUserId || null;
+                const oldRequester =
+                    sub.requesterUser ||
+                    (rootParent as any)?.requesterUser ||
+                    (oldRequesterId ? await userRepo.findOne({ where: { id: oldRequesterId } }) : null);
+
+                if (oldRequesterId && Number(oldRequesterId) === parsedNewUserId) {
+                    throw new Error('El usuario seleccionado ya es el solicitante actual de esta solicitud.');
+                }
+
+                // Actualizar sub y todos sus descendientes
+                const allTreeSubs = await subRepo.find({ where: { id: In(treeIds) } });
+                const childrenByParent = new Map<number, number[]>();
+                for (const s of allTreeSubs) {
+                    if (s.parentSubmissionId) {
+                        const list = childrenByParent.get(s.parentSubmissionId) || [];
+                        list.push(s.id);
+                        childrenByParent.set(s.parentSubmissionId, list);
+                    }
+                }
+
+                const idsToUpdate = new Set<number>([sub.id]);
+                const queue: number[] = [sub.id];
+                while (queue.length > 0) {
+                    const curr = queue.shift()!;
+                    const children = childrenByParent.get(curr) || [];
+                    for (const childId of children) {
+                        if (!idsToUpdate.has(childId)) {
+                            idsToUpdate.add(childId);
+                            queue.push(childId);
+                        }
+                    }
+                }
+
+                // Si el padre solo tiene este flujo hijo, mantener sincronizado el solicitante en el padre
+                if (sub.parentSubmissionId) {
+                    const siblings = childrenByParent.get(sub.parentSubmissionId) || [];
+                    if (siblings.length <= 1) {
+                        idsToUpdate.add(sub.parentSubmissionId);
+                    }
+                }
+
+                await subRepo.update({ id: In(Array.from(idsToUpdate)) }, { requesterUserId: parsedNewUserId });
+
+                const targetHistoryState =
+                    [...allStates].reverse().find(s => s.submissionId === sub.id && s.status === 'Pending') ||
+                    [...allStates].reverse().find(s => s.status === 'Pending') ||
+                    [...allStates].reverse().find(s => s.submissionId === sub.id) ||
+                    allStates[allStates.length - 1];
+
+                const oldUserName = oldRequester?.name || 'Sin asignar';
+                const oldUserEmail = oldRequester?.email || '';
+                const summaryText = `Reasignación de solicitante por ${adminName}: de ${oldUserName} a ${newUser.name}. Motivo: ${cleanReason}`;
+
+                if (targetHistoryState) {
+                    await commentRepo.save({
+                        submissionId: targetHistoryState.submissionId,
+                        stateId: targetHistoryState.id,
+                        userId: adminUserId,
+                        comment: JSON.stringify({
+                            __vocCommentV1: true,
+                            type: 'reassignment',
+                            reassignmentType: 'requester',
+                            fromUserId: oldRequester?.id || oldRequesterId || null,
+                            fromUserName: oldUserName,
+                            fromUserEmail: oldUserEmail,
+                            toUserId: newUser.id,
+                            toUserName: newUser.name,
+                            toUserEmail: newUser.email || '',
+                            stageName: targetHistoryState.stage?.name || null,
+                            reason: cleanReason,
+                            text: summaryText,
+                            attachments: []
+                        })
+                    });
+                }
+
+                try {
+                    await notificationService.createNotification(
+                        newUser.id,
+                        'Solicitud Reasignada como Solicitante',
+                        `${adminName} te asignó como solicitante de la solicitud #${sub.id} ("${formLabel}"). Motivo: "${cleanReason}"`,
+                        'info',
+                        sub.id
+                    );
+                } catch (err) {
+                    console.error('Error sending requester reassignment notification:', err);
+                }
+
+                return {
+                    submissionId: sub.id,
+                    targetType,
+                    stateId: targetHistoryState?.id || null,
+                    fromUser: { id: oldRequester?.id || oldRequesterId || null, name: oldUserName, email: oldUserEmail },
+                    toUser: { id: newUser.id, name: newUser.name, email: newUser.email || '' },
+                    reason: cleanReason
+                };
+            }
+
+            // targetType === 'assignee' (etapa en curso)
+            const flowSubIds = this.getFlowSubmissionIds(sub, allStates);
+            const activePendingStates = allStates.filter(
+                st => flowSubIds.has(st.submissionId) && st.status === 'Pending'
+            );
+
+            if (activePendingStates.length === 0) {
+                throw new Error('La solicitud no tiene una etapa en curso pendiente para reasignar.');
+            }
+
+            let targetState: DynamicSubmissionWorkflowState | undefined;
+            if (stateId !== undefined && stateId !== null && Number(stateId) > 0) {
+                targetState = activePendingStates.find(st => Number(st.id) === Number(stateId));
+                if (!targetState) {
+                    throw new Error('La tarea pendiente seleccionada ya no se encuentra activa para reasignar.');
+                }
+            } else if (activePendingStates.length === 1) {
+                targetState = activePendingStates[0];
+            } else {
+                throw new Error('La solicitud tiene múltiples asignaciones activas; selecciona cuál deseas reasignar.');
+            }
+
+            if (Number(targetState.assignedUserId) === parsedNewUserId) {
+                throw new Error('El usuario seleccionado ya tiene asignada esta etapa en curso.');
+            }
+
+            const oldAssignee =
+                targetState.assignedUser ||
+                (targetState.assignedUserId ? await userRepo.findOne({ where: { id: targetState.assignedUserId } }) : null);
+            const oldUserName = oldAssignee?.name || 'Sin asignar';
+            const oldUserEmail = oldAssignee?.email || '';
+            const stageName = targetState.stage?.name || (targetState.customFormIdToFill ? 'Cierre de la Solicitud' : (sub.currentStage?.name || 'Etapa en curso'));
+
+            targetState.assignedUserId = parsedNewUserId;
+            await stateRepo.save(targetState);
+
+            const summaryText = `Reasignación de responsable en etapa "${stageName}" por ${adminName}: de ${oldUserName} a ${newUser.name}. Motivo: ${cleanReason}`;
+
+            await commentRepo.save({
+                submissionId: targetState.submissionId,
+                stateId: targetState.id,
+                userId: adminUserId,
+                comment: JSON.stringify({
+                    __vocCommentV1: true,
+                    type: 'reassignment',
+                    reassignmentType: 'assignee',
+                    fromUserId: oldAssignee?.id || null,
+                    fromUserName: oldUserName,
+                    fromUserEmail: oldUserEmail,
+                    toUserId: newUser.id,
+                    toUserName: newUser.name,
+                    toUserEmail: newUser.email || '',
+                    stageName,
+                    reason: cleanReason,
+                    text: summaryText,
+                    attachments: []
+                })
+            });
+
+            try {
+                await notificationService.createNotification(
+                    newUser.id,
+                    'Tarea de Flujo Reasignada',
+                    `${adminName} te reasignó la etapa "${stageName}" de la solicitud #${targetState.submissionId} ("${formLabel}"). Motivo: "${cleanReason}"`,
+                    'info',
+                    targetState.submissionId
+                );
+                if (oldAssignee?.id && Number(oldAssignee.id) !== parsedNewUserId) {
+                    await notificationService.createNotification(
+                        oldAssignee.id,
+                        'Tarea Reasignada a Otro Usuario',
+                        `${adminName} reasignó tu etapa "${stageName}" de la solicitud #${targetState.submissionId} ("${formLabel}") a ${newUser.name}. Motivo: "${cleanReason}"`,
+                        'warning',
+                        targetState.submissionId
+                    );
+                }
+            } catch (err) {
+                console.error('Error sending assignee reassignment notifications:', err);
+            }
+
+            return {
+                submissionId: targetState.submissionId,
+                targetType,
+                stateId: targetState.id,
+                stageName,
+                fromUser: { id: oldAssignee?.id || null, name: oldUserName, email: oldUserEmail },
+                toUser: { id: newUser.id, name: newUser.name, email: newUser.email || '' },
+                reason: cleanReason
+            };
         });
     }
 }

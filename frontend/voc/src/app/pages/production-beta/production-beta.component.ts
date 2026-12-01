@@ -50,6 +50,7 @@ import { MaterialRegisterListDialogComponent } from '../production_2/material-re
 
 import { CustomerAutocompleteComponent } from '../../components/customer-autocomplete/customer-autocomplete.component';
 import { RequestCardComponent } from '../../components/request-card/request-card.component';
+import { ReassignUserDialogComponent, ReassignConfirmEvent } from '../../components/reassign-user-dialog/reassign-user-dialog.component';
 import { DatePickerModule } from 'primeng/datepicker';
 
 @Component({
@@ -83,6 +84,7 @@ import { DatePickerModule } from 'primeng/datepicker';
     FormsModule,
     CustomerAutocompleteComponent,
     RequestCardComponent,
+    ReassignUserDialogComponent,
     PaginatorModule
   ],
   providers: [DialogService, ConfirmationService, MessageService],
@@ -126,6 +128,12 @@ export class ProductionBetaComponent implements OnInit, OnDestroy {
   deleteComment = signal<string>('');
   deleteError = signal<string>('');
   isDeletingSub = signal<boolean>(false);
+
+  // --- Modal de Reasignación de Solicitante / Etapa en Curso (Solo Administradores) ---
+  showReassignDialog = signal<boolean>(false);
+  reassignTargetType = signal<'requester' | 'assignee'>('assignee');
+  reassignItem = signal<any>(null);
+  isReassigning = signal<boolean>(false);
 
   // --- Modal de Regresar Solicitud a Etapa Previa (Solo Creador de la Solicitud) ---
   showReturnStageDialog = signal<boolean>(false);
@@ -410,6 +418,54 @@ export class ProductionBetaComponent implements OnInit, OnDestroy {
     this.deleteComment.set('');
     this.deleteError.set('');
     this.showDeleteDialog.set(true);
+  }
+
+  openReassignDialog(item: any, targetType: 'requester' | 'assignee', event?: Event) {
+    event?.stopPropagation();
+    if (!this.canAdminForms() || !item) return;
+    this.reassignItem.set(item);
+    this.reassignTargetType.set(targetType);
+    this.showReassignDialog.set(true);
+  }
+
+  executeReassign(event: ReassignConfirmEvent) {
+    if (!this.canAdminForms() || !event?.submissionId) return;
+    this.isReassigning.set(true);
+
+    this.productionService.reassignSubmissionUser(event.submissionId, {
+      targetType: event.targetType,
+      newUserId: event.newUserId,
+      reason: event.reason,
+      stateId: event.stateId
+    }).subscribe({
+      next: (res) => {
+        this.isReassigning.set(false);
+        this.showReassignDialog.set(false);
+        const toName = res?.data?.toUser?.name || 'el nuevo usuario';
+        this.messageService.add({
+          severity: 'success',
+          summary: event.targetType === 'requester' ? 'Solicitante Actualizado' : 'Etapa Reasignada',
+          detail: event.targetType === 'requester'
+            ? `El solicitante de la solicitud #${event.submissionId} cambió a ${toName}.`
+            : `La etapa en curso de la solicitud #${event.submissionId} fue reasignada a ${toName}.`
+        });
+
+        if (this.showDetailsDialog() && this.selectedDetails()?.id === event.submissionId) {
+          this.viewSubmissionDetails(event.submissionId);
+        }
+
+        this.loadRequests();
+        this.loadPendingTasks();
+      },
+      error: (err) => {
+        this.isReassigning.set(false);
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error al reasignar',
+          detail: err?.error?.message || 'No se pudo realizar la reasignación.'
+        });
+      }
+    });
   }
 
   executeDeleteSubmission() {

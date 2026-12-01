@@ -65,6 +65,15 @@
             <span class="card-line-truncate" [pTooltip]="'Solicitante: ' + item.requesterName" tooltipPosition="top">
                 Solicitante: <strong>{{ item.requesterName }}</strong>
             </span>
+            <button *ngIf="canEditRequester"
+                    type="button"
+                    class="card-inline-edit-btn"
+                    aria-label="Editar solicitante"
+                    pTooltip="Cambiar solicitante (Solo Admin)"
+                    tooltipPosition="top"
+                    (click)="editRequesterClick.emit($event)">
+                <lucide-icon name="pencil" style="width: 0.78rem; height: 0.78rem;"></lucide-icon>
+            </button>
         </div>
 
         <div class="flex align-items-center gap-2 text-sm text-600 min-w-0">
@@ -82,12 +91,21 @@
             </span>
         </div>
 
-        <!-- Pendientes (Modo Admin): Asignado a -->
-        <div class="flex align-items-center gap-2 text-sm text-600 min-w-0" *ngIf="mode === 'pending' && showAssignedTo && item?.assignedUserName">
+        <!-- Pendientes (Modo Admin o Ver Todas): Asignado a -->
+        <div class="flex align-items-center gap-2 text-sm text-600 min-w-0" *ngIf="mode === 'pending' && (showAssignedTo || canAdmin) && item?.assignedUserName">
             <lucide-icon name="user-check" class="text-primary flex-shrink-0"></lucide-icon>
             <span class="card-line-truncate" [pTooltip]="'Asignado a: ' + item.assignedUserName" tooltipPosition="top">
                 Asignado a: <strong class="text-900">{{ item.assignedUserName }}</strong>
             </span>
+            <button *ngIf="canEditAssignee"
+                    type="button"
+                    class="card-inline-edit-btn"
+                    aria-label="Reasignar etapa en curso"
+                    pTooltip="Reasignar etapa en curso (Solo Admin)"
+                    tooltipPosition="top"
+                    (click)="editAssigneeClick.emit($event)">
+                <lucide-icon name="pencil" style="width: 0.78rem; height: 0.78rem;"></lucide-icon>
+            </button>
         </div>
 
         <!-- Historial: Etapa actual y Asignado a -->
@@ -101,9 +119,20 @@
         <div class="flex align-items-center gap-2 text-sm text-600 min-w-0" *ngIf="mode === 'history'">
             <lucide-icon name="user-check" class="flex-shrink-0"></lucide-icon>
             <div class="flex flex-column min-w-0 flex-1">
-                <span class="card-line-truncate" [pTooltip]="'Asignado a: ' + (item?.assigneeName || '')" tooltipPosition="top">
-                    Asignado a: <strong>{{ item?.assigneeName }}</strong>
-                </span>
+                <div class="flex align-items-center gap-1 min-w-0">
+                    <span class="card-line-truncate" [pTooltip]="'Asignado a: ' + (item?.assigneeName || '')" tooltipPosition="top">
+                        Asignado a: <strong>{{ item?.assigneeName }}</strong>
+                    </span>
+                    <button *ngIf="canEditAssignee"
+                            type="button"
+                            class="card-inline-edit-btn"
+                            aria-label="Reasignar etapa en curso"
+                            pTooltip="Reasignar etapa en curso (Solo Admin)"
+                            tooltipPosition="top"
+                            (click)="editAssigneeClick.emit($event)">
+                        <lucide-icon name="pencil" style="width: 0.78rem; height: 0.78rem;"></lucide-icon>
+                    </button>
+                </div>
                 <span *ngIf="item?.assigneeEmail" class="text-xs text-500 font-medium card-line-truncate" [pTooltip]="item.assigneeEmail" tooltipPosition="top">
                     {{ item.assigneeEmail }}
                 </span>

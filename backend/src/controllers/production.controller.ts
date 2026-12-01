@@ -388,4 +388,45 @@ export const returnSubmissionToStage = asyncHandler(async (req: Request, res: Re
     });
 });
 
+export const reassignSubmissionUser = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+    const adminUserId = req.user?.userId;
+    if (!adminUserId) return res.status(401).json({ success: false, message: 'Usuario no autenticado' });
+
+    const submissionId = parseInt(req.params.submissionId, 10);
+    if (isNaN(submissionId)) {
+        return res.status(400).json({ success: false, message: 'ID de solicitud inválido' });
+    }
+
+    const { targetType, newUserId, reason, stateId } = req.body || {};
+    if (targetType !== 'requester' && targetType !== 'assignee') {
+        return res.status(400).json({ success: false, message: 'Tipo de reasignación inválido (requester o assignee).' });
+    }
+
+    const parsedNewUserId = parseInt(newUserId, 10);
+    if (isNaN(parsedNewUserId) || parsedNewUserId <= 0) {
+        return res.status(400).json({ success: false, message: 'Debes seleccionar un usuario válido.' });
+    }
+
+    const cleanReason = (reason || '').toString().trim();
+    if (!cleanReason) {
+        return res.status(400).json({ success: false, message: 'El motivo de la reasignación es obligatorio.' });
+    }
+
+    const parsedStateId = stateId ? parseInt(stateId, 10) : undefined;
+    const result = await productionService.reassignSubmissionUser(
+        submissionId,
+        adminUserId,
+        targetType,
+        parsedNewUserId,
+        cleanReason,
+        parsedStateId && !isNaN(parsedStateId) ? parsedStateId : undefined
+    );
+
+    return res.json({
+        success: true,
+        message: 'Reasignación realizada correctamente.',
+        data: result
+    });
+});
+
 

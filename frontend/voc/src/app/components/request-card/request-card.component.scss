@@ -93,6 +93,28 @@
     }
 }
 
+.card-inline-edit-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    padding: 0;
+    border-radius: 6px;
+    border: 1px solid var(--p-content-border-color, #d1d5db);
+    background-color: transparent;
+    color: var(--p-text-muted-color, #6b7280);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+
+    &:hover {
+        color: var(--p-primary-color, #ee3829);
+        border-color: var(--p-primary-color, #ee3829);
+        background-color: rgba(238, 56, 41, 0.08);
+    }
+}
+
 .priority-action-btn {
     display: inline-flex;
     align-items: center;
