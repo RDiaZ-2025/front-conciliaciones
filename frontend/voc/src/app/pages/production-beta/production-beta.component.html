@@ -232,6 +232,7 @@
                         [item]="task"
                         mode="pending"
                         [canAdmin]="canAdminForms()"
+                        [canCancel]="canCancelSubmission(task)"
                         [showAssignedTo]="filterAllUsers()"
                         [isSavingPriority]="savingPriorityStateId() === task.stateId"
                         [formIcon]="getFormIcon(task)"
@@ -242,6 +243,7 @@
                         [formatCardValueFn]="formatCardValue.bind(this)"
                         (priorityTagClick)="openPriorityPopover($event, task, priorityPopover)"
                         (deleteClick)="confirmDeleteSubmission(task)"
+                        (cancelClick)="confirmCancelSubmission(task)"
                         (editRequesterClick)="openReassignDialog(task, 'requester', $event)"
                         (editAssigneeClick)="openReassignDialog(task, 'assignee', $event)"
                         (actionClick)="openActionDialog(task)">
@@ -300,6 +302,7 @@
                             [item]="sub"
                             mode="history"
                             [canAdmin]="canAdminForms()"
+                            [canCancel]="canCancelSubmission(sub)"
                             [canReturn]="canReturnToPreviousStage(sub)"
                             [formIcon]="getFormIcon(sub)"
                             [formIconColor]="getFormIconColor(sub)"
@@ -307,6 +310,7 @@
                             [tagLabel]="getStatusLabel(sub.status)"
                             [formatCardValueFn]="formatCardValue.bind(this)"
                             (deleteClick)="confirmDeleteSubmission(sub)"
+                            (cancelClick)="confirmCancelSubmission(sub)"
                             (returnClick)="openReturnStageDialog(sub)"
                             (editRequesterClick)="openReassignDialog(sub, 'requester', $event)"
                             (editAssigneeClick)="openReassignDialog(sub, 'assignee', $event)"
@@ -1037,6 +1041,22 @@
             </div>
         </div>
 
+        <!-- Banner de Solicitud Cancelada por el Dueño -->
+        <div *ngIf="(req.submissionStatus || req.status) === 'Cancelled'" class="surface-100 border-1 border-400 border-round p-3 flex align-items-start gap-3 shadow-1">
+            <span class="inline-flex align-items-center justify-content-center border-circle w-2rem h-2rem surface-200 text-700 flex-shrink-0">
+                <lucide-icon name="ban" style="width: 1.1rem; height: 1.1rem;"></lucide-icon>
+            </span>
+            <div class="flex flex-column gap-1">
+                <span class="font-bold text-sm text-900">Solicitud Cancelada por el Solicitante</span>
+                <span class="text-xs text-700 line-height-3" *ngIf="req.cancellationReason">
+                    <strong>Motivo de cancelación:</strong> "{{ req.cancellationReason }}"
+                </span>
+                <span class="text-xs text-600 font-medium" *ngIf="req.cancelledByUserName">
+                    Cancelada por <strong>{{ req.cancelledByUserName }}</strong> <span *ngIf="req.cancelledByUserEmail">({{ req.cancelledByUserEmail }})</span> el {{ req.cancelledAt | date:'dd/MM/yyyy HH:mm' }}
+                </span>
+            </div>
+        </div>
+
         <!-- Section 0: Datos del Requerimiento Inicial (Stacked initial forms values) -->
         <div class="flex flex-column gap-3" *ngIf="parentGroups && parentGroups.length > 0">
             <span class="text-900 font-bold text-lg border-bottom-1 surface-border pb-2 block">Datos del Requerimiento Inicial</span>
@@ -1241,8 +1261,8 @@
                                 <lucide-icon name="rotate-ccw" class="mr-1" style="width: 0.85rem; height: 0.85rem;"></lucide-icon>
                                 Regresar a esta etapa
                             </p-button>
-                            <p-tag [severity]="hStage.status === 'Approved' ? 'success' : ((hStage.status === 'Rejected' || hStage.status === 'Deleted') ? 'danger' : 'warn')" 
-                                   [value]="hStage.status === 'Approved' ? 'Aprobado' : (hStage.status === 'Rejected' ? 'Rechazado' : (hStage.status === 'Deleted' ? 'Eliminada' : (hStage.status === 'Returned' ? 'Devuelta a etapa previa' : 'Pendiente')))"></p-tag>
+                            <p-tag [severity]="hStage.status === 'Approved' ? 'success' : ((hStage.status === 'Rejected' || hStage.status === 'Deleted') ? 'danger' : (hStage.status === 'Cancelled' ? 'secondary' : 'warn'))" 
+                                   [value]="hStage.status === 'Approved' ? 'Aprobado' : (hStage.status === 'Rejected' ? 'Rechazado' : (hStage.status === 'Deleted' ? 'Eliminada' : (hStage.status === 'Cancelled' ? 'Cancelada' : (hStage.status === 'Returned' ? 'Devuelta a etapa previa' : 'Pendiente'))))"></p-tag>
                         </div>
                     </div>
 
@@ -1291,7 +1311,7 @@
                             </ng-template>
                         </ng-container>
                         <div class="text-xs" *ngIf="hStage.notes">
-                            <span class="text-500 font-medium mr-1">{{ hStage.status === 'Deleted' ? 'Motivo de la eliminación:' : (hStage.status === 'Returned' ? 'Motivo de devolución a etapa previa (Creador):' : 'Observaciones de la etapa:') }}</span>
+                            <span class="text-500 font-medium mr-1">{{ hStage.status === 'Deleted' ? 'Motivo de la eliminación:' : (hStage.status === 'Cancelled' ? 'Motivo de la cancelación (Solicitante):' : (hStage.status === 'Returned' ? 'Motivo de devolución a etapa previa (Creador):' : 'Observaciones de la etapa:')) }}</span>
                             <span class="text-700 font-semibold italic" style="white-space: pre-line;">"{{ hStage.notes }}"</span>
                         </div>
                     </div>
@@ -1379,7 +1399,8 @@
                             <span *ngIf="hStage.status === 'Rejected'">Rechazado por: <strong>{{ hStage.actionedByUserName }}</strong> ({{ hStage.actionedByUserEmail }}) el {{ hStage.actionedAt | date:'dd/MM/yyyy HH:mm' }}</span>
                             <span *ngIf="hStage.status === 'Returned'">Regresada a etapa previa por: <strong>{{ hStage.actionedByUserName }}</strong> <ng-container *ngIf="hStage.actionedByUserEmail">({{ hStage.actionedByUserEmail }})</ng-container> el {{ hStage.actionedAt | date:'dd/MM/yyyy HH:mm' }}</span>
                             <span *ngIf="hStage.status === 'Deleted'">Eliminado por: <strong>{{ hStage.actionedByUserName }}</strong> ({{ hStage.actionedByUserEmail }}) el {{ hStage.actionedAt | date:'dd/MM/yyyy HH:mm' }}</span>
-                            <span *ngIf="hStage.status !== 'Approved' && hStage.status !== 'Rejected' && hStage.status !== 'Returned' && hStage.status !== 'Deleted'">Asignado a (en espera): <strong>{{ hStage.actionedByUserName }}</strong> ({{ hStage.actionedByUserEmail }})</span>
+                            <span *ngIf="hStage.status === 'Cancelled'">Cancelada por: <strong>{{ hStage.actionedByUserName }}</strong> <ng-container *ngIf="hStage.actionedByUserEmail">({{ hStage.actionedByUserEmail }})</ng-container> el {{ hStage.actionedAt | date:'dd/MM/yyyy HH:mm' }}</span>
+                            <span *ngIf="hStage.status !== 'Approved' && hStage.status !== 'Rejected' && hStage.status !== 'Returned' && hStage.status !== 'Deleted' && hStage.status !== 'Cancelled'">Asignado a (en espera): <strong>{{ hStage.actionedByUserName }}</strong> ({{ hStage.actionedByUserEmail }})</span>
                         </div>
                         <div *ngIf="hStage.submissionId" class="text-500 font-medium">
                             Origen: <strong>Solicitud #{{ hStage.submissionId }}</strong>
@@ -2668,6 +2689,14 @@
                               (onClick)="confirmDeleteSubmission(selectedDetails())">
                         <lucide-icon name="trash-2" class="mr-2"></lucide-icon>
                     </p-button>
+                    <p-button *ngIf="canCancelSubmission(selectedDetails())"
+                              styleClass="w-auto white-space-nowrap"
+                              severity="danger"
+                              [outlined]="true"
+                              (onClick)="confirmCancelSubmission(selectedDetails())">
+                        <lucide-icon name="ban" class="mr-2"></lucide-icon>
+                        Cancelar Solicitud
+                    </p-button>
                     <p-button *ngIf="canReturnToPreviousStage(selectedDetails())"
                               styleClass="w-auto white-space-nowrap"
                               severity="warn"
@@ -2727,6 +2756,51 @@
                 <p-button severity="danger" (onClick)="executeDeleteSubmission()" [loading]="isDeletingSub()">
                     <lucide-icon name="trash-2" class="mr-2"></lucide-icon>
                     Confirmar Eliminación
+                </p-button>
+            </div>
+        </ng-template>
+    </p-dialog>
+
+    <!-- Modal 6B: Confirmar Cancelación de Solicitud (Solo Dueño / Creador) -->
+    <p-dialog header="Cancelar Solicitud" [(visible)]="showCancelDialog"
+              [modal]="true" [style]="{width: '500px', 'max-width': '95vw'}" [draggable]="false" [resizable]="false" styleClass="p-fluid border-round-xl">
+        <div class="flex flex-column gap-3 px-3 py-2">
+            <div class="flex align-items-center gap-3 p-3 surface-100 text-900 border-round border-1 border-300">
+                <span class="inline-flex align-items-center justify-content-center border-circle w-3rem h-3rem bg-red-50 text-red-600 flex-shrink-0">
+                    <lucide-icon name="ban" style="width: 1.5rem; height: 1.5rem;"></lucide-icon>
+                </span>
+                <div class="flex flex-column gap-1">
+                    <span class="font-bold text-base">¿Estás seguro de cancelar esta solicitud?</span>
+                    <span class="text-xs text-600">
+                        Esta acción marcará como cancelada la solicitud <strong>#{{ subToCancel()?.submissionId || subToCancel()?.id }}</strong> y detendrá permanentemente cualquier etapa pendiente.
+                    </span>
+                </div>
+            </div>
+
+            <div class="flex flex-column gap-2 mt-1">
+                <label for="cancelComment" class="font-bold text-sm text-900">
+                    Motivo de cancelación <span class="text-red-500">*</span>
+                </label>
+                <textarea id="cancelComment"
+                          pTextarea
+                          [(ngModel)]="cancelComment"
+                          rows="3"
+                          placeholder="Explica por qué estás cancelando esta solicitud..."
+                          class="w-full"
+                          style="resize: vertical; font-family: inherit;"></textarea>
+                <small *ngIf="cancelError()" class="text-red-500 font-semibold">{{ cancelError() }}</small>
+            </div>
+        </div>
+
+        <ng-template pTemplate="footer">
+            <div class="flex justify-content-end gap-2 px-3 pb-3">
+                <p-button [text]="true" severity="secondary" (onClick)="showCancelDialog.set(false)" [disabled]="isCancellingSub()">
+                    <lucide-icon name="x" class="mr-2"></lucide-icon>
+                    Volver
+                </p-button>
+                <p-button severity="danger" (onClick)="executeCancelSubmission()" [loading]="isCancellingSub()">
+                    <lucide-icon name="ban" class="mr-2"></lucide-icon>
+                    Confirmar Cancelación
                 </p-button>
             </div>
         </ng-template>

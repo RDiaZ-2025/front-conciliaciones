@@ -129,6 +129,13 @@ export class ProductionBetaComponent implements OnInit, OnDestroy {
   deleteError = signal<string>('');
   isDeletingSub = signal<boolean>(false);
 
+  // --- Modal de Confirmación de Cancelación de Solicitud (Solo Dueño / Creador) ---
+  showCancelDialog = signal<boolean>(false);
+  subToCancel = signal<any>(null);
+  cancelComment = signal<string>('');
+  cancelError = signal<string>('');
+  isCancellingSub = signal<boolean>(false);
+
   // --- Modal de Reasignación de Solicitante / Etapa en Curso (Solo Administradores) ---
   showReassignDialog = signal<boolean>(false);
   reassignTargetType = signal<'requester' | 'assignee'>('assignee');
@@ -149,6 +156,7 @@ export class ProductionBetaComponent implements OnInit, OnDestroy {
     { label: 'En Proceso', value: 'in_progress' },
     { label: 'Aprobadas / Completadas', value: 'completed' },
     { label: 'Devueltas para Corrección', value: 'rejected' },
+    { label: 'Canceladas', value: 'cancelled' },
     { label: 'Eliminadas', value: 'deleted' }
   ];
 
@@ -511,10 +519,72 @@ export class ProductionBetaComponent implements OnInit, OnDestroy {
     });
   }
 
+  canCancelSubmission(subOrTask: any): boolean {
+    if (!subOrTask) return false;
+    const status = subOrTask.status || subOrTask.submissionStatus;
+    if (['Completed', 'Approved', 'Deleted', 'Cancelled', 'Blocked'].includes(status)) return false;
+    const currentUser = this.authService.currentUser();
+    if (!currentUser) return false;
+    return (
+      (!!subOrTask.requesterUserId && Number(currentUser.id) === Number(subOrTask.requesterUserId)) ||
+      (!!subOrTask.requesterEmail && !!currentUser.email && subOrTask.requesterEmail.toLowerCase().trim() === currentUser.email.toLowerCase().trim())
+    );
+  }
+
+  confirmCancelSubmission(subOrTask: any) {
+    if (!this.canCancelSubmission(subOrTask)) return;
+    this.subToCancel.set(subOrTask);
+    this.cancelComment.set('');
+    this.cancelError.set('');
+    this.showCancelDialog.set(true);
+  }
+
+  executeCancelSubmission() {
+    const sub = this.subToCancel();
+    const subId = sub?.submissionId || sub?.id;
+    if (!subId || !this.canCancelSubmission(sub)) return;
+
+    const comment = this.cancelComment().trim();
+    if (!comment) {
+      this.cancelError.set('Debes ingresar obligatoriamente un motivo para cancelar la solicitud.');
+      return;
+    }
+
+    this.cancelError.set('');
+    this.isCancellingSub.set(true);
+
+    this.productionService.cancelSubmission(subId, comment).subscribe({
+      next: () => {
+        this.isCancellingSub.set(false);
+        this.showCancelDialog.set(false);
+        this.messageService.add({
+          severity: 'success',
+          summary: 'Solicitud Cancelada',
+          detail: `La solicitud #${subId} ha sido cancelada correctamente.`
+        });
+
+        if (this.showDetailsDialog() && this.selectedDetails()?.id === subId) {
+          this.viewSubmissionDetails(subId);
+        }
+
+        this.loadRequests();
+        this.loadPendingTasks();
+      },
+      error: (err) => {
+        this.isCancellingSub.set(false);
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error',
+          detail: err?.error?.message || 'Ocurrió un error al intentar cancelar la solicitud.'
+        });
+      }
+    });
+  }
+
   canReturnToPreviousStage(subOrTask: any): boolean {
     if (!subOrTask) return false;
     const status = subOrTask.status || subOrTask.submissionStatus;
-    if (status === 'Deleted') return false;
+    if (status === 'Deleted' || status === 'Cancelled') return false;
     const currentUser = this.authService.currentUser();
     if (!currentUser) return false;
     const isCreator =
@@ -1859,7 +1929,7 @@ export class ProductionBetaComponent implements OnInit, OnDestroy {
       case 'Rejected': return 'Rechazado';
       case 'Approved': return 'Aprobado';
       case 'Draft': return 'Borrador';
-      case 'Cancelled': return 'Cancelado';
+      case 'Cancelled': return 'Cancelada';
       case 'Blocked': return 'Bloqueada';
       case 'Deleted': return 'Eliminada';
       default: return status;

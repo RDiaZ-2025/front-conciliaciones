@@ -25,6 +25,7 @@ export class RequestCardComponent {
   @Input() mode: 'pending' | 'history' = 'pending';
   @Input() canAdmin = false;
   @Input() canReturn = false;
+  @Input() canCancel = false;
   @Input() showAssignedTo = false;
   @Input() isSavingPriority = false;
   @Input() formIcon = 'tag';
@@ -36,6 +37,7 @@ export class RequestCardComponent {
 
   @Output() priorityTagClick = new EventEmitter<Event>();
   @Output() deleteClick = new EventEmitter<void>();
+  @Output() cancelClick = new EventEmitter<void>();
   @Output() actionClick = new EventEmitter<void>();
   @Output() returnClick = new EventEmitter<void>();
   @Output() detailsClick = new EventEmitter<void>();
@@ -121,11 +123,11 @@ export class RequestCardComponent {
   }
 
   get canEditRequester(): boolean {
-    return this.canAdmin && this.item?.status !== 'Deleted';
+    return this.canAdmin && this.item?.status !== 'Deleted' && this.item?.status !== 'Cancelled';
   }
 
   get canEditAssignee(): boolean {
-    if (!this.canAdmin || this.item?.status === 'Deleted') return false;
+    if (!this.canAdmin || this.item?.status === 'Deleted' || this.item?.status === 'Cancelled') return false;
     if (this.mode === 'pending') {
       return !!this.item?.stateId;
     }

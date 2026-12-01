@@ -267,6 +267,10 @@ export class ProductionService extends BaseApiService {
     return this.http.delete<any>(`${this.apiUrl}/submissions/${submissionId}`, { body: { reason } });
   }
 
+  cancelSubmission(submissionId: number, reason: string): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl}/submissions/${submissionId}/cancel`, { reason });
+  }
+
   returnSubmissionToStage(submissionId: number, targetStageId: number, notes: string, targetSubmissionId?: number, attachments?: { name: string; url: string }[]): Observable<any> {
     return this.http.post<any>(`${this.apiUrl}/submissions/${submissionId}/return-stage`, {
       targetStageId,

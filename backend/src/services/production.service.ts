@@ -811,8 +811,8 @@ export class ProductionService {
                 }
             }
             candidateSubmissions = candidateSubmissions.filter(s => {
-                // Las solicitudes completadas o aprobadas NUNCA deben excluirse del historial
-                if (s.status === 'Completed' || s.status === 'Approved' || s.status === 'Deleted') {
+                // Las solicitudes completadas, aprobadas, eliminadas o canceladas NUNCA deben excluirse del historial
+                if (s.status === 'Completed' || s.status === 'Approved' || s.status === 'Deleted' || s.status === 'Cancelled') {
                     return true;
                 }
                 return !directlyPendingSubIds.has(s.id);
@@ -821,8 +821,8 @@ export class ProductionService {
 
         // 2. Ordenar: Activas primero, luego fecha descendente
         candidateSubmissions.sort((a, b) => {
-            const aActive = a.status !== 'Completed' && a.status !== 'Approved' && a.status !== 'Deleted';
-            const bActive = b.status !== 'Completed' && b.status !== 'Approved' && b.status !== 'Deleted';
+            const aActive = a.status !== 'Completed' && a.status !== 'Approved' && a.status !== 'Deleted' && a.status !== 'Cancelled';
+            const bActive = b.status !== 'Completed' && b.status !== 'Approved' && b.status !== 'Deleted' && b.status !== 'Cancelled';
             if (aActive && !bActive) return -1;
             if (!aActive && bActive) return 1;
             return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -853,6 +853,7 @@ export class ProductionService {
                     if (st === 'in_progress') return subSt === 'in progress' || subSt === 'in_progress';
                     if (st === 'rejected') return subSt === 'rejected';
                     if (st === 'deleted') return subSt === 'deleted';
+                    if (st === 'cancelled' || st === 'canceled') return subSt === 'cancelled';
                     if (st === 'pending') return subSt === 'pending';
                     if (st === 'blocked') return subSt === 'blocked';
                     return subSt === st;
@@ -990,6 +991,10 @@ export class ProductionService {
                 displayStageName = 'Eliminada';
                 assigneeName = 'Ninguno';
                 assigneeEmail = undefined;
+            } else if (sub.status === 'Cancelled') {
+                displayStageName = 'Cancelada';
+                assigneeName = 'Ninguno';
+                assigneeEmail = undefined;
             } else if (activeStatesForThisSub.length > 0) {
                 const stageNames = activeStatesForThisSub.map(st => {
                     if (st.stage) {
@@ -1043,7 +1048,7 @@ export class ProductionService {
                 .sort((a, b) => a.displayOrder - b.displayOrder)
                 .map(cf => ({ label: cf.label, value: cf.value, fieldType: cf.fieldType, metadata: cf.metadata }));
 
-            const activePendingStates = sub.status === 'Deleted'
+            const activePendingStates = (sub.status === 'Deleted' || sub.status === 'Cancelled')
                 ? []
                 : activeStatesForThisSub.map(st => ({
                     stateId: st.id,
@@ -1157,7 +1162,7 @@ export class ProductionService {
     }
 
     private getReturnableStages(sub: DynamicFormSubmission, allStatesToInclude: DynamicSubmissionWorkflowState[]) {
-        if (!sub || ['Deleted', 'Blocked'].includes(sub.status)) {
+        if (!sub || ['Deleted', 'Cancelled', 'Blocked'].includes(sub.status)) {
             return [];
         }
 
@@ -1504,6 +1509,8 @@ export class ProductionService {
             let displayName = cState.stage ? cState.stage.name : 'Etapa';
             if (cState.status === 'Deleted') {
                 displayName = `${displayName} - Eliminada por Administrador`;
+            } else if (cState.status === 'Cancelled') {
+                displayName = `${displayName} - Cancelada por el Solicitante`;
             } else if (isCorrectionState) {
                 displayName = `${displayName} (Corrección)`;
             }
@@ -1541,7 +1548,7 @@ export class ProductionService {
                 submissionFormName: (cState as any).submission?.form?.name || null,
                 stageName: displayName,
                 formName: formName,
-                actionedByUserName: user?.name || (cState.status === 'Deleted' ? 'Administrador' : 'Sin Asignar'),
+                actionedByUserName: user?.name || (cState.status === 'Deleted' ? 'Administrador' : (cState.status === 'Cancelled' ? 'Solicitante' : 'Sin Asignar')),
                 actionedByUserEmail: user?.email || '',
                 actionedAt: cState.updatedAt,
                 status: stateStatus,
@@ -1773,6 +1780,7 @@ export class ProductionService {
         }
 
         const deletionState = allStatesToInclude.slice().reverse().find(s => s.status === 'Deleted');
+        const cancellationState = allStatesToInclude.slice().reverse().find(s => s.status === 'Cancelled');
         const rootSub = parentSubmissions.length > 0 ? parentSubmissions[0] : sub;
         const rootRequesterId = rootSub.requesterUserId || sub.requesterUserId;
         const rootRequesterUser = (rootSub as any).requesterUser || sub.requesterUser;
@@ -1784,7 +1792,7 @@ export class ProductionService {
             createdAt: sub.createdAt,
             status: sub.status,
             consecutive: sub.consecutive,
-            stageName: sub.status === 'Deleted' ? 'Eliminada' : (sub.currentStage ? sub.currentStage.name : 'Completado'),
+            stageName: sub.status === 'Deleted' ? 'Eliminada' : (sub.status === 'Cancelled' ? 'Cancelada' : (sub.currentStage ? sub.currentStage.name : 'Completado')),
             requesterUserId: sub.requesterUserId || rootRequesterId,
             requesterName: sub.requesterUser?.name || rootRequesterUser?.name || 'Usuario',
             requesterEmail: sub.requesterUser?.email || rootRequesterUser?.email || '',
@@ -1793,6 +1801,10 @@ export class ProductionService {
             deletedByUserName: deletionState?.actionedByUser?.name || null,
             deletedByUserEmail: deletionState?.actionedByUser?.email || null,
             deletedAt: deletionState?.updatedAt || null,
+            cancellationReason: cancellationState?.notes || null,
+            cancelledByUserName: cancellationState?.actionedByUser?.name || null,
+            cancelledByUserEmail: cancellationState?.actionedByUser?.email || null,
+            cancelledAt: cancellationState?.updatedAt || null,
             values: uniqueEntryValues.map(v => {
                  let parsedMeta = v.field.metadata;
                  if (parsedMeta && typeof parsedMeta === 'string') {
@@ -4651,8 +4663,8 @@ export class ProductionService {
             if (!sub) {
                 throw new Error('Solicitud no encontrada.');
             }
-            if (sub.status === 'Deleted') {
-                throw new Error('No se puede reasignar una solicitud eliminada.');
+            if (sub.status === 'Deleted' || sub.status === 'Cancelled') {
+                throw new Error('No se puede reasignar una solicitud eliminada o cancelada.');
             }
             if (!newUser) {
                 throw new Error('El usuario seleccionado no existe.');
@@ -4862,6 +4874,184 @@ export class ProductionService {
                 toUser: { id: newUser.id, name: newUser.name, email: newUser.email || '' },
                 reason: cleanReason
             };
+        });
+    }
+
+    /**
+     * Permite al usuario dueño (creador) de una solicitud cancelarla mientras esté activa,
+     * deteniendo todas las tareas pendientes de su flujo y dejando trazabilidad en el historial.
+     */
+    async cancelSubmission(submissionId: number, userId: number, notes: string): Promise<void> {
+        if (!AppDataSource.isInitialized) throw new Error('Base de datos no disponible');
+
+        const cleanNotes = (notes || '').trim();
+        if (!cleanNotes) {
+            throw new Error('Debes ingresar obligatoriamente un motivo para cancelar la solicitud.');
+        }
+
+        await AppDataSource.transaction(async (manager) => {
+            const subRepo = manager.getRepository(DynamicFormSubmission);
+            const stateRepo = manager.getRepository(DynamicSubmissionWorkflowState);
+            const userRepo = manager.getRepository(User);
+            const stageRepo = manager.getRepository(DynamicWorkflowStage);
+
+            const [mainSub, currentUser] = await Promise.all([
+                subRepo.findOne({
+                    where: { id: submissionId },
+                    relations: ['currentStage', 'form', 'requesterUser']
+                }),
+                userRepo.findOne({ where: { id: userId } })
+            ]);
+
+            if (!mainSub) throw new Error('Solicitud no encontrada.');
+            if (!currentUser) throw new Error('Usuario no encontrado.');
+
+            if (['Completed', 'Approved', 'Deleted', 'Cancelled', 'Blocked'].includes(mainSub.status)) {
+                throw new Error('Esta solicitud ya se encuentra finalizada, cancelada o eliminada y no puede cancelarse.');
+            }
+
+            const parentSubmissions = await this.getAncestorSubmissions(mainSub.id);
+            const rootParent = parentSubmissions.length > 0 ? parentSubmissions[0] : null;
+
+            const ownerIds = new Set<number>();
+            const ownerEmails = new Set<string>();
+            if (mainSub.requesterUserId) {
+                ownerIds.add(Number(mainSub.requesterUserId));
+                if (mainSub.requesterUser?.email) {
+                    ownerEmails.add(mainSub.requesterUser.email.toLowerCase().trim());
+                }
+            } else if (rootParent) {
+                if (rootParent.requesterUserId) ownerIds.add(Number(rootParent.requesterUserId));
+                if ((rootParent as any).requesterUser?.email) {
+                    ownerEmails.add((rootParent as any).requesterUser.email.toLowerCase().trim());
+                }
+            }
+
+            const isOwner =
+                ownerIds.has(Number(userId)) ||
+                (!!currentUser.email && ownerEmails.has(currentUser.email.toLowerCase().trim()));
+
+            if (!isOwner) {
+                throw new Error('Solo el usuario dueño (creador) de la solicitud tiene permisos para cancelarla.');
+            }
+
+            const treeIds = await this.getSubmissionTreeIds(mainSub.id);
+            const treeSubs = await subRepo.find({
+                where: { id: In(treeIds) },
+                relations: ['currentStage', 'form', 'requesterUser']
+            });
+
+            // Determinar mainSub y todos sus subflujos descendientes (sin afectar flujos hermanos de otras áreas)
+            const childrenByParent = new Map<number, DynamicFormSubmission[]>();
+            for (const s of treeSubs) {
+                if (s.parentSubmissionId) {
+                    const list = childrenByParent.get(s.parentSubmissionId) || [];
+                    list.push(s);
+                    childrenByParent.set(s.parentSubmissionId, list);
+                }
+            }
+
+            const branchIds = new Set<number>([mainSub.id]);
+            const queue: number[] = [mainSub.id];
+            while (queue.length > 0) {
+                const currId = queue.shift()!;
+                const children = childrenByParent.get(currId) || [];
+                for (const child of children) {
+                    if (!branchIds.has(child.id)) {
+                        branchIds.add(child.id);
+                        queue.push(child.id);
+                    }
+                }
+            }
+
+            // Si el padre solo tiene flujos ya cancelados/eliminados (o únicamente este flujo), marcar también el padre
+            if (mainSub.parentSubmissionId) {
+                const siblings = childrenByParent.get(mainSub.parentSubmissionId) || [];
+                const hasOtherActiveSiblings = siblings.some(
+                    s => s.id !== mainSub.id && !['Deleted', 'Cancelled'].includes(s.status)
+                );
+                if (!hasOtherActiveSiblings) {
+                    branchIds.add(mainSub.parentSubmissionId);
+                }
+            }
+
+            const originalStageId = mainSub.currentStageId;
+            const branchIdList = Array.from(branchIds);
+            const branchSubs = treeSubs.filter(s => branchIds.has(s.id));
+
+            for (const s of branchSubs) {
+                s.status = 'Cancelled';
+                s.currentStageId = null;
+                await subRepo.save(s);
+            }
+
+            const pendingStates = await stateRepo.find({
+                where: { submissionId: In(branchIdList), status: 'Pending' }
+            });
+
+            const affectedAssigneeIds = new Set<number>();
+            for (const pState of pendingStates) {
+                if (pState.assignedUserId && Number(pState.assignedUserId) !== Number(userId)) {
+                    affectedAssigneeIds.add(Number(pState.assignedUserId));
+                }
+                pState.status = 'Cancelled';
+                pState.actionedByUserId = userId;
+                pState.notes = cleanNotes;
+                await stateRepo.save(pState);
+            }
+
+            const alreadyHasCancelledState = pendingStates.some(p => p.submissionId === mainSub.id);
+            if (!alreadyHasCancelledState) {
+                let stageId = originalStageId;
+                if (!stageId) {
+                    const lastState = await stateRepo.findOne({
+                        where: { submissionId: mainSub.id },
+                        order: { id: 'DESC' }
+                    });
+                    stageId = lastState?.stageId || null;
+                }
+                if (!stageId && mainSub.workflowId) {
+                    const firstStage = await stageRepo.findOne({
+                        where: { workflowId: mainSub.workflowId, isDeleted: false },
+                        order: { stepOrder: 'ASC' }
+                    });
+                    stageId = firstStage?.id || null;
+                }
+                if (!stageId && mainSub.formId) {
+                    const formStage = await stageRepo.findOne({
+                        where: { formId: mainSub.formId, isDeleted: false },
+                        order: { stepOrder: 'ASC' }
+                    });
+                    stageId = formStage?.id || null;
+                }
+
+                if (stageId) {
+                    const cancelState = stateRepo.create({
+                        submissionId: mainSub.id,
+                        stageId,
+                        assignedUserId: userId,
+                        actionedByUserId: userId,
+                        status: 'Cancelled',
+                        notes: cleanNotes
+                    });
+                    await stateRepo.save(cancelState);
+                }
+            }
+
+            const formLabel = mainSub.form?.name || 'Solicitud';
+            for (const targetUserId of affectedAssigneeIds) {
+                try {
+                    await notificationService.createNotification(
+                        targetUserId,
+                        'Solicitud Cancelada por el Solicitante',
+                        `${currentUser.name} canceló la solicitud #${mainSub.id} ("${formLabel}"). Motivo: "${cleanNotes}"`,
+                        'warning',
+                        mainSub.id
+                    );
+                } catch (err) {
+                    console.error('Error sending cancellation notification:', err);
+                }
+            }
         });
     }
 }

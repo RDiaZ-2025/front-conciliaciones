@@ -348,7 +348,7 @@ export class RequestsAnalyticsService {
       .addSelect('COALESCE(ut.name, stgt.name)', 'teamName')
       .addSelect('st.createdAt', 'createdAt')
       .where('st.status = :pending', { pending: 'Pending' })
-      .andWhere('s.status <> :deleted', { deleted: 'Deleted' });
+      .andWhere('s.status NOT IN (:...excludedStatuses)', { excludedStatuses: ['Deleted', 'Cancelled'] });
     if (filters.formIds.length > 0) qb.andWhere('s.formId IN (:...formIds)', { formIds: filters.formIds });
     if (filters.teamIds.length > 0) {
       qb.andWhere('COALESCE(u.teamId, stg.assigneeTeamId) IN (:...teamIds)', { teamIds: filters.teamIds });
@@ -438,7 +438,7 @@ export class RequestsAnalyticsService {
 
   private toFlowStatus(status: string): FlowStatus {
     const s = (status || '').toLowerCase();
-    if (s === 'deleted') return 'deleted';
+    if (s === 'deleted' || s === 'cancelled' || s === 'canceled') return 'deleted';
     if (s === 'rejected') return 'returned';
     if (s === 'completed' || s === 'approved') return 'completed';
     return 'in_progress';

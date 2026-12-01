@@ -153,6 +153,16 @@
                           pTooltip="Eliminar solicitud (Solo Admin)">
                     <lucide-icon name="trash-2" style="width: 1rem; height: 1rem;"></lucide-icon>
                 </p-button>
+                <p-button *ngIf="canCancel"
+                          severity="danger"
+                          size="small"
+                          [outlined]="true"
+                          styleClass="px-2"
+                          aria-label="Cancelar solicitud"
+                          (onClick)="cancelClick.emit()"
+                          pTooltip="Cancelar solicitud">
+                    <lucide-icon name="ban" style="width: 1rem; height: 1rem;"></lucide-icon>
+                </p-button>
                 <p-button *ngIf="mode === 'history' && canReturn"
                           severity="warn"
                           size="small"
@@ -164,7 +174,7 @@
                     <lucide-icon name="undo-2" style="width: 1rem; height: 1rem;"></lucide-icon>
                 </p-button>
             </div>
-            <div class="flex-1" *ngIf="!showDeleteButton && (mode !== 'history' || !canReturn)"></div>
+            <div class="flex-1" *ngIf="!showDeleteButton && !canCancel && (mode !== 'history' || !canReturn)"></div>
 
             <div class="flex align-items-center gap-1" *ngIf="mode === 'pending'">
                 <button *ngIf="canEditPriority"

@@ -429,4 +429,25 @@ export const reassignSubmissionUser = asyncHandler(async (req: Request, res: Res
     });
 });
 
+export const cancelSubmission = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ success: false, message: 'Usuario no autenticado' });
+
+    const submissionId = parseInt(req.params.submissionId, 10);
+    if (isNaN(submissionId)) {
+        return res.status(400).json({ success: false, message: 'ID de solicitud inválido' });
+    }
+
+    const reason = (req.body?.reason || req.body?.notes || '').toString().trim();
+    if (!reason) {
+        return res.status(400).json({ success: false, message: 'Debes ingresar un motivo para cancelar la solicitud.' });
+    }
+
+    await productionService.cancelSubmission(submissionId, userId, reason);
+    return res.json({
+        success: true,
+        message: 'Solicitud cancelada correctamente.'
+    });
+});
+
 
