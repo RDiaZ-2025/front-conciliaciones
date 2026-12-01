@@ -169,8 +169,8 @@ const packageJson = (() => {
   }
 })();
 
-const APP_VERSION = packageJson?.version || '1.20.16';
-const APP_VERSION_DATE = packageJson?.versionDate || '2026-11-23';
+const APP_VERSION = packageJson?.version || '1.21.0';
+const APP_VERSION_DATE = packageJson?.versionDate || '2026-11-28';
 
 const getHealthPayload = () => {
   const mem = process.memoryUsage();

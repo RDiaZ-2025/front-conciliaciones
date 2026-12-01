@@ -3,6 +3,8 @@ import { LoginComponent } from './pages/login/login.component';
 import { LayoutComponent } from './components/layout/layout.component';
 import { authGuard } from './guards/auth-guard';
 import { adminFormsGuard } from './guards/admin-forms.guard';
+import { routePermissionGuard } from './guards/route-permission.guard';
+import { PERMISSIONS } from './constants/permissions';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
@@ -11,6 +13,7 @@ export const routes: Routes = [
     path: '',
     component: LayoutComponent,
     canActivate: [authGuard],
+    canActivateChild: [routePermissionGuard],
     children: [
       { path: '', redirectTo: 'home', pathMatch: 'full' },
       {
@@ -27,7 +30,8 @@ export const routes: Routes = [
       },
       {
         path: 'requests',
-        loadComponent: () => import('./pages/production_2/production.component').then(m => m.ProductionComponent)
+        loadComponent: () => import('./pages/production_2/production.component').then(m => m.ProductionComponent),
+        data: { requiredPermissions: [PERMISSIONS.PRODUCTION_MANAGEMENT] }
       },
       {
         path: 'requests-beta',
@@ -58,19 +62,23 @@ export const routes: Routes = [
       },
       {
         path: 'requests-report_2',
-        loadComponent: () => import('./pages/production_2/requests-report/requests-report.component').then(m => m.RequestsReportComponent)
+        loadComponent: () => import('./pages/production_2/requests-report/requests-report.component').then(m => m.RequestsReportComponent),
+        data: { requiredPermissions: [PERMISSIONS.PRODUCTION_MANAGEMENT] }
       },
       {
         path: 'upload',
-        loadComponent: () => import('./pages/upload/upload.component').then(m => m.UploadComponent)
+        loadComponent: () => import('./pages/upload/upload.component').then(m => m.UploadComponent),
+        data: { requiredPermissions: [PERMISSIONS.DOCUMENT_UPLOAD] }
       },
       {
         path: 'load-documents',
-        loadComponent: () => import('./pages/load-documents/load-documents.component').then(m => m.LoadDocumentsComponent)
+        loadComponent: () => import('./pages/load-documents/load-documents.component').then(m => m.LoadDocumentsComponent),
+        data: { requiredPermissions: [PERMISSIONS.DOCUMENT_UPLOAD] }
       },
       {
         path: 'historical-oc',
-        loadComponent: () => import('./pages/historical-oc/historical-oc.component').then(m => m.HistoricalOcComponent)
+        loadComponent: () => import('./pages/historical-oc/historical-oc.component').then(m => m.HistoricalOcComponent),
+        data: { requiredPermissions: [PERMISSIONS.HISTORY_LOAD_COMMERCIAL_FILES] }
       },
       {
         path: 'menus',

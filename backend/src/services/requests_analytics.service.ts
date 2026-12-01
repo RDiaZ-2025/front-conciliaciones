@@ -1,6 +1,6 @@
 import { In } from 'typeorm';
 import { AppDataSource } from '../config/typeorm.config';
-import { DynamicForm, DynamicFormSubmission, DynamicSubmissionWorkflowState, Team, User } from '../models';
+import { DynamicForm, DynamicFormSubmission, DynamicSubmissionWorkflowState, Subteam, Team, User } from '../models';
 
 const ADMIN_ROLES = ['admin', 'administrador'];
 const MAX_TREE_DEPTH = 20;
@@ -92,20 +92,32 @@ export class RequestsAnalyticsService {
       return { all: true, memberIds: new Set(), teamIds: new Set(), teamNames: [] };
     }
 
-    const user = await AppDataSource.getRepository(User).findOne({
-      where: { id: userId },
-      relations: ['team']
-    });
-
-    const teamMap = new Map<number, string>();
-    if (user?.team) {
-      teamMap.set(user.team.id, user.team.name);
-    } else {
-      const ledTeams = await AppDataSource.getRepository(Team).find({
+    const [ledTeams, ledSubteams, user] = await Promise.all([
+      AppDataSource.getRepository(Team).find({
         where: { leaderId: userId },
         select: ['id', 'name']
-      });
-      for (const t of ledTeams) teamMap.set(t.id, t.name);
+      }),
+      AppDataSource.getRepository(Subteam).find({
+        where: { leaderId: userId, isActive: true },
+        relations: ['team']
+      }),
+      AppDataSource.getRepository(User).findOne({
+        where: { id: userId },
+        relations: ['team']
+      })
+    ]);
+
+    const teamMap = new Map<number, string>();
+    for (const t of ledTeams) {
+      teamMap.set(t.id, t.name);
+    }
+    for (const st of ledSubteams) {
+      if (st.team) {
+        teamMap.set(st.team.id, st.team.name);
+      }
+    }
+    if (teamMap.size === 0 && user?.team) {
+      teamMap.set(user.team.id, user.team.name);
     }
 
     if (teamMap.size === 0) return null;
@@ -185,7 +197,7 @@ export class RequestsAnalyticsService {
       const considerRootClosing = scope.all && effectiveTeamIds.length === 0;
       const status = this.resolveRequestStatus(root, areaFlows.map(a => a.status), considerRootClosing);
       const approvedTimes = matchingFlows.flatMap(f =>
-        f.states.filter(st => st.status === 'Approved').map(st => new Date(st.updatedAt).getTime())
+        f.states.filter(st => st.status === 'Approved' && isStateInTeamFilter(st)).map(st => new Date(st.updatedAt).getTime())
       );
       const completedAt = status === 'completed' && approvedTimes.length > 0 ? Math.max(...approvedTimes) : null;
       const createdAt = new Date(root.createdAt).getTime();

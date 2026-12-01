@@ -408,10 +408,15 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   private fetchMenuItems() {
     this.loading.set(true);
-    this.menuService.getAllMenuItems().subscribe({
+    this.menuService.getAllMenuItemsCached().subscribe({
       next: (response) => {
         if (response.success) {
-          const allItems = response.data;
+          const cloneItems = (items: MenuItem[]): MenuItem[] =>
+            items.map(item => ({
+              ...item,
+              children: item.children ? cloneItems(item.children) : undefined
+            }));
+          const allItems = cloneItems(response.data);
 
           const isFlatList = allItems.some(item => !!item.parentId);
 

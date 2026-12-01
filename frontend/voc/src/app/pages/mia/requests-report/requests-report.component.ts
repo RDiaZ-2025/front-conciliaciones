@@ -16,6 +16,7 @@ import { LucideIconComponent } from '../../../components/lucide-icon/lucide-icon
 import { PageHeaderComponent } from '../../../components/page-header/page-header.component';
 import { RequestBusinessStatus, RequestsAnalytics, RequestsReportService } from './requests-report.service';
 import { REQUEST_STATUS_LABELS, RequestsReportExportService } from './requests-report-export.service';
+import { AuthService } from '../../../services/auth.service';
 
 type DatePreset = 'month' | '30d' | '90d' | 'year' | 'custom';
 
@@ -48,6 +49,7 @@ const CHART_TOP_LIMIT = 10;
 export class RequestsReportComponent implements OnInit {
   private service = inject(RequestsReportService);
   private exportService = inject(RequestsReportExportService);
+  private authService = inject(AuthService);
 
   data = signal<RequestsAnalytics | null>(null);
   loading = signal<boolean>(false);
@@ -58,9 +60,20 @@ export class RequestsReportComponent implements OnInit {
   customRange = signal<Date[] | null>(null);
   selectedFormIds = signal<number[]>([]);
   selectedAreaIds = signal<number[]>([]);
+  isAdmin = computed(() => this.authService.hasAdminRole());
   isAreaLocked = computed(() => {
+    if (!this.isAdmin()) return true;
     const scope = this.data()?.scope;
     return !!scope && !scope.all;
+  });
+  areaOptions = computed(() => {
+    const areas = this.data()?.filterOptions?.areas;
+    if (areas && areas.length > 0) return areas;
+    const user = this.authService.currentUser();
+    if (!this.isAdmin() && user?.teamId && user.teams?.length) {
+      return [{ id: user.teamId, name: user.teams[0] }];
+    }
+    return [];
   });
 
   readonly presetOptions: { label: string; value: DatePreset }[] = [
@@ -164,6 +177,10 @@ export class RequestsReportComponent implements OnInit {
   };
 
   ngOnInit() {
+    const user = this.authService.currentUser();
+    if (!this.isAdmin() && user?.teamId) {
+      this.selectedAreaIds.set([user.teamId]);
+    }
     this.load();
   }
 
@@ -177,19 +194,19 @@ export class RequestsReportComponent implements OnInit {
       dateFrom: range.from,
       dateTo: range.to,
       formIds: this.selectedFormIds(),
-      teamIds: this.selectedAreaIds()
+      teamIds: this.isAreaLocked() ? [] : this.selectedAreaIds()
     }).subscribe({
       next: res => {
-        if (!res.data.scope.all && res.data.scope.teamIds?.length) {
-          this.selectedAreaIds.set(res.data.scope.teamIds);
-        }
         this.data.set(res.data);
+        if (!res.data.scope.all) {
+          this.selectedAreaIds.set([...(res.data.scope.teamIds || [])]);
+        }
         this.loading.set(false);
       },
       error: (err: HttpErrorResponse) => {
         this.loading.set(false);
         this.errorMessage.set(err.status === 403
-          ? 'Tu usuario no tiene un equipo asignado para consultar el informe de solicitudes.'
+          ? (err.error?.message || 'Tu usuario no tiene permisos o un equipo asignado para consultar el informe de solicitudes.')
           : 'No se pudo cargar el informe. Intenta nuevamente.');
       }
     });
@@ -213,8 +230,14 @@ export class RequestsReportComponent implements OnInit {
 
   clearFilters() {
     this.selectedFormIds.set([]);
-    const scope = this.data()?.scope;
-    this.selectedAreaIds.set(scope && !scope.all ? scope.teamIds : []);
+    if (this.isAreaLocked()) {
+      const scope = this.data()?.scope;
+      if (scope && !scope.all) {
+        this.selectedAreaIds.set([...scope.teamIds]);
+      }
+    } else {
+      this.selectedAreaIds.set([]);
+    }
     this.datePreset.set('30d');
     this.customRange.set(null);
     this.load();

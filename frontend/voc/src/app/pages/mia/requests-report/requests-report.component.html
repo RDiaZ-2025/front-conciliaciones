@@ -27,11 +27,18 @@
                     styleClass="w-full" appendTo="body"></p-multiSelect>
             </div>
             <div class="col-12 sm:col-6 lg:col-3 flex flex-column gap-1">
-                <label class="text-xs font-semibold text-700">Área</label>
-                <p-multiSelect [options]="data()?.filterOptions?.areas || []" [ngModel]="selectedAreaIds()"
+                <label class="text-xs font-semibold text-700 flex align-items-center gap-1">
+                    Área
+                    @if (isAreaLocked()) {
+                    <lucide-icon name="lock" class="text-500" style="width: 0.75rem; height: 0.75rem;"
+                        pTooltip="Solo el rol administrador puede consultar otras áreas" tooltipPosition="top"></lucide-icon>
+                    }
+                </label>
+                <p-multiSelect [options]="areaOptions()" [ngModel]="selectedAreaIds()"
                     (ngModelChange)="onAreaChange($event)" optionLabel="name" optionValue="id"
-                    placeholder="Todas las áreas" display="chip" [disabled]="isAreaLocked()" [showClear]="!isAreaLocked()"
-                    [filter]="!isAreaLocked()" filterBy="name" styleClass="w-full" appendTo="body"></p-multiSelect>
+                    [placeholder]="isAreaLocked() ? 'Tu equipo asignado' : 'Todas las áreas'" display="chip"
+                    [disabled]="isAreaLocked()" [showClear]="!isAreaLocked()" [filter]="!isAreaLocked()"
+                    filterBy="name" styleClass="w-full" appendTo="body"></p-multiSelect>
             </div>
             <div class="col-12 lg:col flex gap-2 justify-content-end flex-wrap">
                 <p-button [text]="true" severity="secondary" (onClick)="clearFilters()" pTooltip="Limpiar filtros" tooltipPosition="top">

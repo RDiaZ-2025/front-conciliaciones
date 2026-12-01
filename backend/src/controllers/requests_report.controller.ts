@@ -43,7 +43,7 @@ export class RequestsReportController {
 
     const scope = await requestsAnalyticsService.resolveScope(userId, req.user?.role ?? undefined);
     if (!scope) {
-      res.status(403).json({ message: 'No tienes acceso al informe de solicitudes' });
+      res.status(403).json({ message: 'Tu usuario no tiene un equipo asignado para consultar el informe de solicitudes.' });
       return;
     }
 

@@ -1,11 +1,11 @@
 import { BaseApiService } from './base-api.service';
 import { Injectable, signal, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, tap, of, catchError } from 'rxjs';
+import { Observable, tap, of, catchError, map, shareReplay } from 'rxjs';
 import { environment } from '../../environments/environment';
 
 import { NotificationService } from './notification.service';
+import { MenuService } from './menu.service';
 
 export interface User {
   id: string;
@@ -31,9 +31,12 @@ export interface LoginResponse {
 export class AuthService extends BaseApiService {
   private router = inject(Router);
   private notificationService = inject(NotificationService);
+  private menuService = inject(MenuService);
   private apiUrl = `${environment.apiUrl}/auth`;
 
   currentUser = signal<User | null>(null);
+  private tokenVerified = false;
+  private verifyInFlight$: Observable<User | null> | null = null;
 
   constructor() {
     super();
@@ -58,8 +61,24 @@ export class AuthService extends BaseApiService {
     }
 
     if (token) {
-      this.verifyToken().subscribe({
-        next: (userData) => {
+      this.ensureUserLoaded().subscribe();
+    }
+  }
+
+  ensureUserLoaded(): Observable<User | null> {
+    const token = localStorage.getItem('auth_token');
+    if (!token) {
+      return of(null);
+    }
+
+    if (this.tokenVerified && this.currentUser()) {
+      return of(this.currentUser());
+    }
+
+    if (!this.verifyInFlight$) {
+      const storedUser = localStorage.getItem('user');
+      this.verifyInFlight$ = this.verifyToken().pipe(
+        map((userData) => {
           if (userData) {
             const rawData = userData.data || userData;
             const permissions = rawData.permissions
@@ -87,13 +106,22 @@ export class AuthService extends BaseApiService {
             };
             this.currentUser.set(normalizedUser);
             localStorage.setItem('user', JSON.stringify(normalizedUser));
-          } else {
-            this.logout();
+            this.tokenVerified = true;
+            return normalizedUser;
           }
-        },
-        error: () => this.logout()
-      });
+
+          this.logout();
+          return null;
+        }),
+        catchError(() => {
+          this.logout();
+          return of(null);
+        }),
+        shareReplay(1)
+      );
     }
+
+    return this.verifyInFlight$;
   }
 
   login(credentials: { email: string, password: string }): Observable<LoginResponse> {
@@ -120,6 +148,9 @@ export class AuthService extends BaseApiService {
 
             localStorage.setItem('user', JSON.stringify(userData));
             this.currentUser.set(userData);
+            this.tokenVerified = true;
+            this.verifyInFlight$ = null;
+            this.menuService.clearCache();
           }
         }
       })
@@ -132,6 +163,9 @@ export class AuthService extends BaseApiService {
     } catch (e) {
       console.error('Error stopping realtime notifications on logout:', e);
     }
+    this.tokenVerified = false;
+    this.verifyInFlight$ = null;
+    this.menuService.clearCache();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('user');
     this.currentUser.set(null);

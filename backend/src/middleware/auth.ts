@@ -1,7 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthService } from '../services/auth.service';
+import { AppDataSource } from '../config/typeorm.config';
+import { MenuItem } from '../models';
 import { JWTPayload } from '../types';
 const authService = new AuthService();
+
+const ADMIN_ROLES = ['admin', 'administrador'];
+const isAdminRole = (role?: string | null): boolean => ADMIN_ROLES.includes((role || '').toLowerCase().trim());
+const normalizeRoute = (route?: string | null): string =>
+  (route || '').split(/[?#]/)[0].trim().replace(/^\/+|\/+$/g, '').toLowerCase();
 
 declare global {
   namespace Express {
@@ -79,7 +86,7 @@ export const requirePermission = (permission: string) => {
         return;
       }
 
-      if (req.user.role?.toLowerCase() === 'admin') {
+      if (isAdminRole(req.user.role)) {
         next();
         return;
       }
@@ -117,7 +124,7 @@ export const requireAnyPermission = (permissions: string[]) => {
         return;
       }
 
-      if (req.user.role?.toLowerCase() === 'admin') {
+      if (isAdminRole(req.user.role)) {
         next();
         return;
       }
@@ -181,7 +188,7 @@ export const requireAllPermissions = (permissions: string[]) => {
         return;
       }
 
-      if (req.user.role?.toLowerCase() === 'admin') {
+      if (isAdminRole(req.user.role)) {
         next();
         return;
       }
@@ -202,6 +209,78 @@ export const requireAllPermissions = (permissions: string[]) => {
       next();
     } catch (error) {
       console.error('Error verificando permisos:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Error interno del servidor'
+      });
+    }
+  };
+};
+
+export const requireMenuRoutePermission = (routePath: string) => {
+  const targetRoute = normalizeRoute(routePath);
+
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        res.status(401).json({
+          success: false,
+          message: 'Token de acceso requerido'
+        });
+        return;
+      }
+
+      if (isAdminRole(req.user.role)) {
+        next();
+        return;
+      }
+
+      if (!AppDataSource.isInitialized) {
+        res.status(503).json({
+          success: false,
+          message: 'Base de datos no disponible'
+        });
+        return;
+      }
+
+      const menuItems = await AppDataSource.getRepository(MenuItem).find({
+        where: { isActive: true },
+        relations: ['permission']
+      });
+
+      const byId = new Map<number, MenuItem>(menuItems.map(item => [item.id, item]));
+      const matchingItems = menuItems.filter(item => normalizeRoute(item.route) === targetRoute);
+
+      const requiredPermissions = new Set<string>();
+      for (const item of matchingItems) {
+        let current: MenuItem | undefined = item;
+        const visited = new Set<number>();
+        while (current && !visited.has(current.id)) {
+          visited.add(current.id);
+          if (current.permission?.name) {
+            requiredPermissions.add(current.permission.name.toLowerCase().trim());
+          }
+          current = current.parentId ? byId.get(current.parentId) : undefined;
+        }
+      }
+
+      if (requiredPermissions.size > 0) {
+        const userPermissions = await authService.getUserPermissions(req.user.userId);
+        const userPermSet = new Set(userPermissions.map(p => (p || '').toLowerCase().trim()));
+        const hasAllRequired = [...requiredPermissions].every(p => userPermSet.has(p));
+
+        if (!hasAllRequired) {
+          res.status(403).json({
+            success: false,
+            message: 'No tienes permiso para acceder a esta sección.'
+          });
+          return;
+        }
+      }
+
+      next();
+    } catch (error) {
+      console.error('Error verificando permiso de ruta de menú:', error);
       res.status(500).json({
         success: false,
         message: 'Error interno del servidor'

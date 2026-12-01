@@ -3,7 +3,7 @@ import { ProductionController, getAllProductionRequests, getProductionRequestByI
 import { addMaterialRegister, getMaterialRegisters } from '../controllers/material_register.controller';
 import { RequestsReportController } from '../controllers/requests_report.controller';
 import { getProductionRequestHistory } from '../controllers/production_request_history.controller';
-import { authenticateToken, requirePermission, requireAnyPermission, requireRole } from '../middleware/auth';
+import { authenticateToken, requirePermission, requireAnyPermission, requireRole, requireMenuRoutePermission } from '../middleware/auth';
 
 const router = Router();
 const productionController = new ProductionController();
@@ -49,7 +49,7 @@ router.post('/approvals/:stateId/comment', addApprovalComment);
 router.get('/products', getProducts);
 
 router.get('/dashboard-stats', requirePermission('production_management'), requestsReportController.getDashboardStats);
-router.get('/requests-analytics', requestsReportController.getRequestsAnalytics);
+router.get('/requests-analytics', requireMenuRoutePermission('/requests-report'), requestsReportController.getRequestsAnalytics);
 
 router.get('/', getAllProductionRequests);
 router.get('/:id', getProductionRequestById);
