@@ -1190,6 +1190,17 @@ export class ProductionBetaComponent implements OnInit, OnDestroy {
     });
   }
 
+  shouldHideTargetTeamsSection(form?: any): boolean {
+    const target = form ?? this.initialForms().find(f => f.id === this.selectedInitialFormId());
+    if (!target || !target.workflowId || !target.metadata) return false;
+    try {
+      const meta = typeof target.metadata === 'object' ? target.metadata : JSON.parse(target.metadata);
+      return meta?.hideTargetTeamsSection === true;
+    } catch {
+      return false;
+    }
+  }
+
   async submitInitialRequest() {
     const formId = this.selectedInitialFormId();
     if (!formId) {
@@ -1245,8 +1256,9 @@ export class ProductionBetaComponent implements OnInit, OnDestroy {
       }
     }
 
-    const selectedTeams = this.teams().filter(t => t.selected);
-    if (selectedTeams.length === 0) {
+    const hideTargetTeams = this.shouldHideTargetTeamsSection(form);
+    const selectedTeams = hideTargetTeams ? [] : this.teams().filter(t => t.selected);
+    if (!hideTargetTeams && selectedTeams.length === 0) {
       this.messageService.add({
         severity: 'warn',
         summary: 'Atención',
@@ -1320,14 +1332,20 @@ export class ProductionBetaComponent implements OnInit, OnDestroy {
         this.messageService.add({
           severity: 'success',
           summary: 'Éxito',
-          detail: 'Solicitud enviada exitosamente a los equipos seleccionados.'
+          detail: hideTargetTeams
+            ? 'Solicitud enviada exitosamente e iniciada en el flujo por defecto.'
+            : 'Solicitud enviada exitosamente a los equipos seleccionados.'
         });
         this.tempFiles = {};
         this.loadRequests();
         this.loadingRequestTypes.set(false);
       },
-      error: () => {
-        this.messageService.add({ severity: 'error', summary: 'Error', detail: 'No se pudo registrar la solicitud.' });
+      error: (err) => {
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error',
+          detail: err?.error?.message || 'No se pudo registrar la solicitud.'
+        });
         this.loadingRequestTypes.set(false);
       }
     });

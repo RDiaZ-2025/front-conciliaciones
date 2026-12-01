@@ -790,7 +790,7 @@
                 </div>
 
                 <!-- 3. Selección de Equipos / Áreas Destinatarias -->
-                <div class="flex flex-column gap-3 p-3 border-round-xl border-1 surface-border surface-card">
+                <div *ngIf="!shouldHideTargetTeamsSection()" class="flex flex-column gap-3 p-3 border-round-xl border-1 surface-border surface-card">
                     <div class="flex flex-column gap-1 border-bottom-1 pb-2 surface-border">
                         <span class="text-900 font-bold text-base flex align-items-center gap-2">
                             <lucide-icon name="users" class="text-primary" style="width: 1.1rem; height: 1.1rem;"></lucide-icon>
@@ -927,7 +927,7 @@
                     <div class="flex flex-column gap-1 border-bottom-1 pb-2 surface-border">
                         <span class="text-900 font-bold text-base flex align-items-center gap-2">
                             <lucide-icon name="check-circle" class="text-primary" style="width: 1.1rem; height: 1.1rem;"></lucide-icon>
-                            <span>3. Cierre de la Solicitud (Para el Creador)</span>
+                            <span>{{ shouldHideTargetTeamsSection() ? '2.' : '3.' }} Cierre de la Solicitud (Para el Creador)</span>
                         </span>
                         <span class="text-600 font-medium text-xs">Acción final configurada para el creador una vez aprobadas y completadas todas las áreas destinatarias:</span>
                     </div>

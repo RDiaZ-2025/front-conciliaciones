@@ -631,15 +631,39 @@
                     <i class="pi pi-sitemap text-primary font-bold"></i>
                     <span>Flujo de Trabajo General por Defecto</span>
                 </label>
-                <p-select [options]="activeWorkflows()" [(ngModel)]="selectedForm().workflowId" 
+                <p-select [options]="activeWorkflows()" [ngModel]="selectedForm().workflowId"
+                          (ngModelChange)="onFormWorkflowChange($event)"
                           optionLabel="name" optionValue="id" 
                           placeholder="Seleccionar el flujo de trabajo que iniciará por defecto..." 
                           [showClear]="true" class="w-full"></p-select>
                 <span class="text-xs text-600">Este flujo se ejecutará por defecto para cualquier equipo que no tenga un flujo específico configurado abajo.</span>
+
+                <div class="flex flex-column gap-1 mt-2 pt-2 border-top-1 border-blue-200" *ngIf="selectedForm().isInitialForm">
+                    <div class="flex align-items-center gap-2">
+                        <p-checkbox [ngModel]="formHideTargetTeamsSection()"
+                                    (ngModelChange)="formHideTargetTeamsSection.set(!!$event)"
+                                    [binary]="true" inputId="formHideTargetTeamsSection"
+                                    [disabled]="!selectedForm().workflowId"></p-checkbox>
+                        <label for="formHideTargetTeamsSection"
+                               class="font-semibold text-sm"
+                               [class.text-900]="!!selectedForm().workflowId"
+                               [class.text-500]="!selectedForm().workflowId"
+                               [class.cursor-pointer]="!!selectedForm().workflowId"
+                               [class.cursor-not-allowed]="!selectedForm().workflowId">
+                            Ocultar sección "Equipos / Áreas Destinatarias" e iniciar directamente el flujo por defecto
+                        </label>
+                    </div>
+                    <span *ngIf="!selectedForm().workflowId" class="text-xs text-orange-700 ml-5">
+                        Debes seleccionar un Flujo de Trabajo General por Defecto para habilitar esta opción.
+                    </span>
+                    <span *ngIf="selectedForm().workflowId && formHideTargetTeamsSection()" class="text-xs text-700 ml-5">
+                        Al enviar la solicitud, no se mostrará la selección de equipos y arrancará directamente el flujo por defecto configurado arriba.
+                    </span>
+                </div>
             </div>
 
             <!-- Matriz de Flujos de Trabajo por Equipo de Destino (Solo para Solicitudes Iniciales) -->
-            <div class="flex flex-column gap-2 mt-2 bg-blue-50 p-3 border-round border-1 border-blue-200" *ngIf="selectedForm().isInitialForm">
+            <div class="flex flex-column gap-2 mt-2 bg-blue-50 p-3 border-round border-1 border-blue-200" *ngIf="selectedForm().isInitialForm && !formHideTargetTeamsSection()">
                 <div class="flex flex-column gap-1 border-bottom-1 surface-border pb-2">
                     <label class="font-semibold text-sm text-900 flex align-items-center gap-2">
                         <lucide-icon name="users" class="text-primary" style="width: 1.1rem; height: 1.1rem;"></lucide-icon>

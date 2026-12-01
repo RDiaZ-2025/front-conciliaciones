@@ -1,6 +1,6 @@
 {
   "name": "frontend",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "versionDate": "2026-11-28",
   "scripts": {
     "ng": "ng",

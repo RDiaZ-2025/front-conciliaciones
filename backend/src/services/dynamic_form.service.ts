@@ -127,6 +127,21 @@ export class DynamicFormService {
     });
   }
 
+  private validateInitialFormWorkflowMetadata(metadata: any, workflowId: number | null | undefined) {
+    if (!metadata) return;
+    let parsed = metadata;
+    if (typeof parsed === 'string') {
+      try {
+        parsed = JSON.parse(parsed);
+      } catch {
+        return;
+      }
+    }
+    if (parsed && parsed.hideTargetTeamsSection === true && !workflowId) {
+      throw new Error('Debes seleccionar un flujo de trabajo general por defecto para ocultar la selección de equipos.');
+    }
+  }
+
   /**
    * Crea un nuevo formulario dinámico vinculándolo con workflow si aplica
    */
@@ -147,6 +162,10 @@ export class DynamicFormService {
         }));
       }
       targetWfId = existingWf.id;
+    }
+
+    if (data.isInitialForm) {
+      this.validateInitialFormWorkflowMetadata(data.metadata, targetWfId);
     }
 
     const form = repo.create({
@@ -173,6 +192,13 @@ export class DynamicFormService {
     const repo = AppDataSource.getRepository(DynamicForm);
     const form = await repo.findOne({ where: { id } });
     if (!form) throw new Error('Formulario no encontrado');
+
+    const effectiveIsInitial = data.isInitialForm !== undefined ? Boolean(data.isInitialForm) : form.isInitialForm;
+    const effectiveWorkflowId = data.workflowId !== undefined ? data.workflowId : form.workflowId;
+    const effectiveMetadata = data.metadata !== undefined ? data.metadata : form.metadata;
+    if (effectiveIsInitial) {
+      this.validateInitialFormWorkflowMetadata(effectiveMetadata, effectiveWorkflowId);
+    }
 
     const updateData: Partial<DynamicForm> = {};
     if (data.isInitialForm !== undefined) updateData.isInitialForm = Boolean(data.isInitialForm);

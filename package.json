@@ -1,6 +1,6 @@
 {
   "name": "voc-monorepo",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "versionDate": "2026-11-28",
   "description": "VOC Sistema de Conciliaciones - Monorepo",
   "private": true,

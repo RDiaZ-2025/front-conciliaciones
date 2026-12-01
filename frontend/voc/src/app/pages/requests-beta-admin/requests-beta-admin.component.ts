@@ -162,6 +162,7 @@ export class RequestsBetaAdminComponent implements OnInit {
 
   formTeamWorkflows = signal<{ [teamId: number]: number | null }>({});
   formAllowedCreatorTeamIds = signal<number[]>([]);
+  formHideTargetTeamsSection = signal<boolean>(false);
   formRequireClosingStep = signal<boolean>(false);
   formClosingType = signal<'form' | 'workflow'>('form');
   formClosingFormId = signal<number | null>(null);
@@ -471,6 +472,7 @@ export class RequestsBetaAdminComponent implements OnInit {
     this.conditionsList.set([]);
     this.formTeamWorkflows.set({});
     this.formAllowedCreatorTeamIds.set([]);
+    this.formHideTargetTeamsSection.set(false);
     this.selectedForm.set({
       id: null,
       name: '',
@@ -498,6 +500,7 @@ export class RequestsBetaAdminComponent implements OnInit {
 
     let teamWfs: { [teamId: number]: number | null } = {};
     let allowedCreatorTeams: number[] = [];
+    let hideTargetTeams = false;
     let closingCfg: any = null;
     if (form.metadata) {
       try {
@@ -514,6 +517,9 @@ export class RequestsBetaAdminComponent implements OnInit {
             .map((id: any) => Number(id))
             .filter((id: number) => !isNaN(id) && id > 0);
         }
+        if (meta && meta.hideTargetTeamsSection === true) {
+          hideTargetTeams = true;
+        }
         if (meta && meta.closingConfig) {
           closingCfg = meta.closingConfig;
         }
@@ -521,6 +527,7 @@ export class RequestsBetaAdminComponent implements OnInit {
     }
     this.formTeamWorkflows.set(teamWfs);
     this.formAllowedCreatorTeamIds.set(allowedCreatorTeams);
+    this.formHideTargetTeamsSection.set(!!(form.workflowId && hideTargetTeams));
     this.formRequireClosingStep.set(!!(closingCfg && closingCfg.requireClosingStep));
     this.formClosingType.set(closingCfg?.closingType || 'form');
     this.formClosingFormId.set(closingCfg?.closingFormId || closingCfg?.formId || null);
@@ -541,10 +548,30 @@ export class RequestsBetaAdminComponent implements OnInit {
     }
   }
 
+  onFormWorkflowChange(workflowId: number | null) {
+    const current = this.selectedForm();
+    this.selectedForm.set({
+      ...current,
+      workflowId: workflowId || null
+    });
+    if (!workflowId) {
+      this.formHideTargetTeamsSection.set(false);
+    }
+  }
+
   saveForm() {
     const data = { ...this.selectedForm() };
     if (!data.name || !data.name.trim()) {
       this.messageService.add({ severity: 'error', summary: 'Validación', detail: 'El nombre es obligatorio.' });
+      return;
+    }
+
+    if (data.isInitialForm && this.formHideTargetTeamsSection() && !data.workflowId) {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Validación',
+        detail: 'Debes seleccionar un Flujo de Trabajo General por Defecto para ocultar la selección de equipos.'
+      });
       return;
     }
 
@@ -569,9 +596,11 @@ export class RequestsBetaAdminComponent implements OnInit {
       meta.allowedCreatorTeamIds = (this.formAllowedCreatorTeamIds() || [])
         .map(id => Number(id))
         .filter(id => !isNaN(id) && id > 0);
+      meta.hideTargetTeamsSection = Boolean(this.formHideTargetTeamsSection() && data.workflowId);
     } else {
       delete meta.teamWorkflows;
       delete meta.allowedCreatorTeamIds;
+      delete meta.hideTargetTeamsSection;
     }
 
     const requireClosing = this.formRequireClosingStep();

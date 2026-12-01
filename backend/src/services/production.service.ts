@@ -97,9 +97,10 @@ export class ProductionService {
             if (submissions && submissions.length > 0) {
 
                 const rootEntry = submissions[0];
+                let rootForm: DynamicForm | null = null;
                 let rootFormMeta: any = {};
                 if (rootEntry.formId) {
-                    const rootForm = await transactionManager.getRepository(DynamicForm).findOne({ where: { id: rootEntry.formId } });
+                    rootForm = await transactionManager.getRepository(DynamicForm).findOne({ where: { id: rootEntry.formId } });
                     if (rootForm?.metadata) {
                         try {
                             rootFormMeta = typeof rootForm.metadata === 'object' ? rootForm.metadata : JSON.parse(rootForm.metadata);
@@ -187,17 +188,7 @@ export class ProductionService {
                 }
 
                 if (teamsToDispatch.length > 0) {
-                    let formWfId: number | null = null;
-                    let rootFormMeta: any = {};
-                    if (rootEntry.formId) {
-                        const rootForm = await transactionManager.getRepository(DynamicForm).findOne({ where: { id: rootEntry.formId } });
-                        formWfId = rootForm?.workflowId || null;
-                        if (rootForm?.metadata) {
-                            try {
-                                rootFormMeta = typeof rootForm.metadata === 'object' ? rootForm.metadata : JSON.parse(rootForm.metadata);
-                            } catch(e) {}
-                        }
-                    }
+                    const formWfId: number | null = rootForm?.workflowId || null;
 
                     for (const teamTarget of teamsToDispatch) {
                         const team = await teamRepo.findOne({
@@ -370,6 +361,46 @@ export class ProductionService {
                             await this.createStageStates(transactionManager, savedChildSub, firstStage);
                         }
                     }
+                } else if (rootFormMeta.hideTargetTeamsSection === true) {
+                    const defaultWfId = rootForm?.workflowId || null;
+                    if (!defaultWfId) {
+                        throw new Error('El formulario inicial configurado sin selección de equipos requiere un flujo de trabajo general por defecto.');
+                    }
+
+                    const childSub = subRepo.create({
+                        formId: rootEntry.formId,
+                        workflowId: defaultWfId,
+                        requesterUserId,
+                        parentSubmissionId: savedRootSub.id,
+                        status: 'Pending'
+                    });
+                    const savedChildSub = await subRepo.save(childSub);
+
+                    for (const field of rootFields) {
+                        const valueStr = rootEntry.values[field.name];
+                        if (valueStr !== undefined && valueStr !== null) {
+                            const fieldValue = valRepo.create({
+                                submissionId: savedChildSub.id,
+                                fieldId: field.id,
+                                value: String(valueStr)
+                            });
+                            await valRepo.save(fieldValue);
+                        }
+                    }
+
+                    const firstStage = await stageRepo.findOne({
+                        where: { workflowId: defaultWfId, isDeleted: false },
+                        order: { stepOrder: 'ASC', id: 'ASC' }
+                    });
+
+                    if (!firstStage) {
+                        throw new Error('El flujo de trabajo general por defecto configurado en este formulario no tiene etapas activas.');
+                    }
+
+                    savedChildSub.currentStageId = firstStage.id;
+                    savedChildSub.status = 'In Progress';
+                    await subRepo.save(savedChildSub);
+                    await this.createStageStates(transactionManager, savedChildSub, firstStage);
                 }
                 return savedRootSub;
             }
